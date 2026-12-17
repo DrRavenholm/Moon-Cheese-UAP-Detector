@@ -179,7 +179,9 @@ def capture_still(job, rotate180=False):
             state(token,'capturing','Automatic photograph in progress')
         # Starting the still stream with manual controls allows capture_file
         # to wait for a full exposure. No second camera owner is created.
+        capture_window_start=time.time()
         capture_metadata=cam.capture_file(str(outfile))
+        capture_window_end=time.time()
         from camera_iso import readings as camera_iso_readings
         actual_capture_readings=camera_iso_readings(capture_metadata)
         timings['exposure_capture_seconds']=round(time.time()-stage_at,3)
@@ -191,6 +193,9 @@ def capture_still(job, rotate180=False):
         state(token,'restoring','Restoring camera monitoring',timings=timings,elapsed_seconds=round(time.time()-started,2))
         success_payload=dict(format=p['format'],width=int(native[0]),height=int(native[1]),
                              bytes=outfile.stat().st_size,created_utc=datetime.now(timezone.utc).isoformat(),
+                             capture_midpoint_utc=datetime.fromtimestamp((capture_window_start+capture_window_end)/2,timezone.utc).isoformat(),
+                             capture_window_seconds=round(capture_window_end-capture_window_start,3),
+                             rotation_180=bool(rotate180),
                              camera_readings=actual_capture_readings)
     except Exception as exc:
         outfile.unlink(missing_ok=True)

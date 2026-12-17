@@ -97,6 +97,10 @@ def preview(token):
     picture=cv2.imread(str(source),cv2.IMREAD_COLOR)
     if picture is None:raise ValueError('The selected photograph cannot be decoded.')
     h,w=picture.shape[:2]
+    from plate_solving import photograph_details
+    original_rotation=photograph_details(token,source)['rotation_at_capture']
+    if original_rotation is not None and int(original_rotation)*180 != int(profile['rotation']):
+        raise ValueError('Lens profile rotation differs from the original capture. No correction was applied.')
     if (w,h)!=(profile['width'],profile['height']):
         raise ValueError('The profile resolution does not match the original photograph. No correction was applied.')
     scale=min(1.,950./w,950./h)

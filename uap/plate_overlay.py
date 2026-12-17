@@ -1,139 +1,187 @@
-"""Optional post-solve catalogue/photo cross-check for visual calibration review.
+"""Conservative, independent sky-catalogue/photo cross-check.
 
-These are *independently* correlated reference stars, NOT ASTAP's internal
-quad matches. Only show a marker if catalogue astrometry predicts the location
-and the photograph contains a compact local light-source centroid there.
-Missing catalogue / noisy image produces an explicit empty result, never a
-fabricated marker. No network or camera access; works in the plate worker.
+A nearby bright feature is only a *candidate*. To label stars as verified,
+require point-like features, close WCS residuals, spatial distribution and a
+negative-control test against deliberately displaced catalogue positions.
+Inconclusive evidence produces NO green circles, NO inferred image flip and
+NO permission to save. Does not change the original photograph or camera.
 """
 import math
 
 
 def project_star(ra, dec, wcs):
-    """Gnomonic RA/Dec to FITS-style 1-based WCS pixel coordinates."""
-    a0=math.radians(float(wcs['CRVAL1']))
-    d0=math.radians(float(wcs['CRVAL2']))
-    a=math.radians(float(ra))
-    d=math.radians(float(dec))
-    da=(a-a0+math.pi)%(math.pi*2)-math.pi
+    """Project J2000 catalogue coordinates into 0-based image pixels (TAN WCS)."""
+    a0=math.radians(float(wcs['CRVAL1']));d0=math.radians(float(wcs['CRVAL2']))
+    a=math.radians(float(ra));d=math.radians(float(dec))
+    da=(a-a0+math.pi)%(2*math.pi)-math.pi
     cosc=math.sin(d0)*math.sin(d)+math.cos(d0)*math.cos(d)*math.cos(da)
     if cosc<0.15:return None
     east=math.cos(d)*math.sin(da)/cosc
     north=(math.cos(d0)*math.sin(d)-math.sin(d0)*math.cos(d)*math.cos(da))/cosc
     xdeg=math.degrees(east);ydeg=math.degrees(north)
-    a,b,c,d=[float(wcs[k]) for k in ('CD1_1','CD1_2','CD2_1','CD2_2')]
-    det=a*d-b*c
+    aa,bb,cc,dd=[float(wcs[k]) for k in ('CD1_1','CD1_2','CD2_1','CD2_2')]
+    det=aa*dd-bb*cc
     if not math.isfinite(det) or abs(det)<1e-14:return None
-    return ((d*xdeg-b*ydeg)/det+float(wcs['CRPIX1'])-1,
-            (-c*xdeg+a*ydeg)/det+float(wcs['CRPIX2'])-1)
+    return ((dd*xdeg-bb*ydeg)/det+float(wcs['CRPIX1'])-1,
+            (-cc*xdeg+aa*ydeg)/det+float(wcs['CRPIX2'])-1)
 
 
 def celestial_north(wcs):
-    """Vector from centre toward celestial north, in image pixel coordinates."""
-    a,b,c,d=[float(wcs[k]) for k in ('CD1_1','CD1_2','CD2_1','CD2_2')]
-    det=a*d-b*c
+    aa,bb,cc,dd=[float(wcs[k]) for k in ('CD1_1','CD1_2','CD2_1','CD2_2')]
+    det=aa*dd-bb*cc
     if abs(det)<1e-14:return None
-    dx=-b/det;dy=a/det
+    dx=-bb/det;dy=aa/det
     length=math.hypot(dx,dy)
     return [round(dx/length,5),round(dy/length,5)] if length>0 else None
 
 
-def crosscheck(source, wcs, max_markers=80):
-    """Crossmatch downloaded star catalogue against compact sources in photo.
+def _candidate_sources(image, permitted):
+    import cv2
+    import numpy as np
+    # Capped working image avoids 24 MP feature arrays on the reference Pi 4.
+    h,w=image.shape
+    smooth=cv2.GaussianBlur(image,(3,3),0)
+    background=cv2.medianBlur(smooth,31)
+    residual=cv2.subtract(smooth,background)
+    eligible=residual[permitted>0]
+    if eligible.size<1000:return []
+    threshold=max(12.,float(np.percentile(eligible,99.5)))
+    binary=np.uint8((residual>=threshold)&(permitted>0))
+    count,labels,stats,centroids=cv2.connectedComponentsWithStats(binary,8)
+    features=[]
+    for i in range(1,count):
+        area=int(stats[i,cv2.CC_STAT_AREA])
+        ww=int(stats[i,cv2.CC_STAT_WIDTH]);hh=int(stats[i,cv2.CC_STAT_HEIGHT])
+        if not 2<=area<=110 or max(ww,hh)>17 or min(ww,hh)<1 or max(ww,hh)/max(1,min(ww,hh))>2.5:
+            continue
+        x,y=map(float,centroids[i]);ix=int(round(x));iy=int(round(y))
+        if ix<6 or iy<6 or ix>=w-6 or iy>=h-6 or permitted[iy,ix]==0:continue
+        peak=float(residual[max(0,iy-1):iy+2,max(0,ix-1):ix+2].max())
+        if peak<threshold:continue
+        features.append((x,y,peak))
+    return features
 
-    Actual image centroids must be within the tolerance of predicted catalogue
-    positions; unmatched reference stars never receive circles. Restrict to
-    central field where first-order WCS is reasonable for distorted wide lenses.
+
+def _pair(predictions, detections, dx, dy, radius):
+    """One-to-one nearest associations, brightest catalogue objects first."""
+    if not predictions or not detections:return []
+    # Bounded spatial buckets; no SciPy dependency on Raspberry Pi OS.
+    buckets={}
+    for idx,(x,y,_) in enumerate(detections):
+        buckets.setdefault((int(x//radius),int(y//radius)),[]).append(idx)
+    used=set();pairs=[]
+    for x,y,mag,name in predictions:
+        x+=dx;y+=dy;bx,by=int(x//radius),int(y//radius)
+        closest=radius*radius;nearest=None
+        for cx in (bx-1,bx,bx+1):
+            for cy in (by-1,by,by+1):
+                for idx in buckets.get((cx,cy),()):
+                    if idx in used:continue
+                    sx,sy,_=detections[idx];distance=(sx-x)**2+(sy-y)**2
+                    if distance<closest:closest=distance;nearest=idx
+        if nearest is None:continue
+        used.add(nearest)
+        sx,sy,peak=detections[nearest]
+        pairs.append((sx,sy,math.sqrt(closest),mag,name,peak))
+    return pairs
+
+
+def _score(pairs, width, height, radius, controls):
+    """Bound false-positive rates using shifted sky models and local residuals."""
+    import statistics
+    if len(pairs)<8:return False,'Fewer than eight strong point-like catalogue/photo candidates.'
+    xs=[p[0] for p in pairs];ys=[p[1] for p in pairs]
+    if max(xs)-min(xs)<width*.22 or max(ys)-min(ys)<height*.16:
+        return False,'Matches are insufficiently distributed across the sky image.'
+    # Multiple independent image regions rather than several nearby objects.
+    regions={(min(3,int(x/(width/4))),min(2,int(y/(height/3)))) for x,y in zip(xs,ys)}
+    if len(regions)<4:return False,'Matches occupy too few independent image regions.'
+    residuals=[p[2] for p in pairs]
+    if statistics.median(residuals)>radius*.52 or sorted(residuals)[int(.8*(len(pairs)-1))]>radius*.84:
+        return False,'The photo-star positional residuals are too large.'
+    if controls and (len(pairs)<max(8,2*max(controls)+3)):
+        return False,'Coincidental bright-feature matches are too common in displaced-sky control tests.'
+    return True,'Independent point-source, geometry and displaced-sky checks passed.'
+
+
+def crosscheck(source,wcs,max_markers=80,excluded_zones=None,zone_rotation=0):
+    """Return verified bright-star positions only; fail closed on uncertainty.
+
+    Exclusion-zone coordinates are normalised to the full photograph. The
+    rendered original is always untouched and matches emitted centroids.
     """
     try:
         import cv2
-        import numpy as np
         from sky_map_engine import catalogue
         stars=catalogue().get('stars') or []
         if not stars:
-            return {'markers':[],'north':celestial_north(wcs),'note':'Download Stars and star names in Sky Maps Data & Updates to enable visual star cross-checks.'}
+            return {'markers':[],'north':None,'verified':False,
+                    'note':'Download Stars and star names in Sky Maps Data & Updates for independent verification.'}
         image=cv2.imread(str(source),cv2.IMREAD_GRAYSCALE)
         if image is None or min(image.shape[:2])<300:
-            return {'markers':[],'north':celestial_north(wcs),'note':'The image could not be analysed for star markers.'}
-        height,width=image.shape[:2]
-        scale=min(1.,1600./max(width,height))
-        small=cv2.resize(image,(max(1,round(width*scale)),max(1,round(height*scale))),interpolation=cv2.INTER_AREA) if scale<1 else image
-        # Background suppression reduces bright clouds, city lights and ISO grain.
-        smooth=cv2.GaussianBlur(small,(3,3),0)
-        background=cv2.medianBlur(smooth,31)
-        delta=cv2.subtract(smooth,background)
-        threshold=max(12.,float(np.percentile(delta,99.5)))
-        mask=np.uint8(delta>=threshold)
-        count,labels,stats,centroids=cv2.connectedComponentsWithStats(mask,8)
-        detections=[]
-        limit=max(2,round(55*scale*scale))
-        for i in range(1,count):
-            area=int(stats[i,cv2.CC_STAT_AREA])
-            if not 1<=area<=limit:continue
-            x,y=centroids[i]
-            if x<6 or y<6 or x>small.shape[1]-6 or y>small.shape[0]-6:continue
-            detections.append((float(x)/scale,float(y)/scale,area))
-        if not detections:
-            return {'markers':[],'north':celestial_north(wcs),'note':'No compact star-like sources were detected in this photograph; overlay markers are withheld.'}
-        # Evaluate both possible ASTAP image-Y conventions against ACTUAL compact
-        # sources. Do not infer a flip solely from image rotation or camera setting.
-        # A wrong orientation must never produce a decorative marker overlay.
-        def pairs(invert_y):
-            proposed=[];used=set()
-            tolerance=min(20.,max(6.,float(width)*.004))
-            for row in stars:
-                if len(row)<3 or float(row[2])>6.3:continue
+            return {'markers':[],'north':None,'verified':False,'note':'The original photograph cannot be checked for star alignment.'}
+        height,width=image.shape[:2];scale=min(1.0,1600./max(width,height))
+        small=cv2.resize(image,(round(width*scale),round(height*scale)),interpolation=cv2.INTER_AREA) if scale<1 else image
+        sh,sw=small.shape[:2]
+        from plate_foreground import coverage
+        permitted=coverage(sw,sh,excluded_zones or [],bool(zone_rotation),margin=4)
+        detections=_candidate_sources(small,permitted)
+        if not detections:return {'markers':[],'north':None,'verified':False,'detected_features':0,
+                'note':'No sufficiently compact star-like features in unexcluded sky regions; no stars verified.'}
+        radius=3.25  # on analysis image, NOT 20 full-resolution pixels indiscriminately
+        candidates=[]
+        for row in stars:
+            if len(row)<3:continue
+            try:
+                mag=float(row[2]);
+                if mag>5.8:continue
                 xy=project_star(row[0],row[1],wcs)
-                if not xy:continue
-                x,y=xy
-                if invert_y:y=height-1-y
-                if not (width*.10<=x<=width*.90 and height*.10<=y<=height*.90):continue
-                nearest=None;closest=tolerance*tolerance
-                for j,(sx,sy,area) in enumerate(detections):
-                    if j in used:continue
-                    ds=(x-sx)**2+(y-sy)**2
-                    if ds<closest:closest=ds;nearest=j
-                if nearest is None:continue
-                used.add(nearest)
-                sx,sy,_=detections[nearest]
-                name=str(row[3])[:35] if len(row)>3 else ''
-                proposed.append({'x':round(sx/width*100,3),'y':round(sy/height*100,3),
-                                 'mag':float(row[2]),'name':name,'residual_px':round(math.sqrt(closest),2)})
-                if len(proposed)>=max_markers:break
-            # Verify independent matches are spread through both image axes:
-            # a string of noise or unrelated point sources is not enough.
-            if len(proposed)>=5:
-                spanx=max(r['x'] for r in proposed)-min(r['x'] for r in proposed)
-                spany=max(r['y'] for r in proposed)-min(r['y'] for r in proposed)
-                if spanx<12 or spany<9:proposed=[]
-            return proposed
-
-        normal=pairs(False)
-        inverted=pairs(True)
-        flipped=False
-        ambiguous=False
-        if len(inverted)>=5 and (len(inverted)>=len(normal)+3):
-            matched=inverted;flipped=True
-        elif len(normal)>=5 and (len(normal)>=len(inverted)+3 or len(inverted)<5):
-            matched=normal
-        elif len(normal)>=5 and len(inverted)>=5:
-            matched=[];ambiguous=True
-        else:
-            matched=[]
-        if len(matched)<5:
-            matched=[]
-            note=('The reference catalogue/photo alignment is ambiguous between image orientations; no markers are trusted.'
-                  if ambiguous else
-                  'Too few independent reference/photo star matches for trustworthy calibration. Green circles are withheld.')
-        else:
-            note='Circles mark independent catalogue/photo-star cross-checks. Wide-lens edge distortion still needs measurement.'
-        correct_wcs=dict(wcs)
+            except (TypeError,ValueError,OverflowError):continue
+            if not xy:continue
+            x,y=xy
+            if not (.12*width<=x<=.88*width and .12*height<=y<=.88*height):continue
+            candidates.append((x*scale,y*scale,mag,str(row[3])[:35] if len(row)>3 else ''))
+        candidates.sort(key=lambda p:p[2])
+        outcomes=[]
+        for flip in (False,True):
+            predicted=[]
+            for x,y,mag,name in candidates:
+                if flip:y=sh-1-y
+                ix,iy=int(round(x)),int(round(y))
+                if not(5<=ix<sw-5 and 5<=iy<sh-5) or permitted[iy,ix]==0:continue
+                predicted.append((x,y,mag,name))
+            actual=_pair(predicted,detections,0,0,radius)
+            # False-match baseline: same stars but shifted to unrelated positions.
+            controls=[len(_pair(predicted,detections,dx,dy,radius)) for dx,dy in
+                      ((31,17),(-37,23),(41,-29),(-19,-35))]
+            passed,reason=_score(actual,sw,sh,radius,controls)
+            outcomes.append((passed,actual,reason,flip,controls))
+        valid=[item for item in outcomes if item[0]]
+        if len(valid)!=1:
+            reason=('Both image-Y orientations appear plausible; orientation remains unverified.' if len(valid)>1 else
+                    'No image orientation passed strict star-pattern checks. '+outcomes[0][2])
+            return {'markers':[],'north':None,'image_y_flipped':False,'verified':False,
+                    'detected_features':len(detections),'candidate_matches':max(len(o[1]) for o in outcomes),
+                    'control_matches':max(max(o[4]) for o in outcomes),
+                    'note':reason+' Green star circles and trusted saving are withheld.'}
+        passed,pairs,reason,flipped,controls=valid[0]
+        # Even if only one passed, guard against near-equal suspicious candidates.
+        other=outcomes[0 if flipped else 1]
+        if len(pairs)<len(other[1])+5:
+            return {'markers':[],'north':None,'verified':False,'detected_features':len(detections),
+                    'candidate_matches':len(pairs),'note':'Image-up orientation is not uniquely supported by the star matches.'}
+        corrected=dict(wcs)
         if flipped:
             from plate_geometry import flip_y_wcs
-            correct_wcs=flip_y_wcs(wcs,height)
-        return {'markers':matched,'north':celestial_north(correct_wcs),'note':note,
-                'image_y_flipped':flipped,'detected_features':len(detections),
-                'reference_matches':len(matched)}
+            corrected=flip_y_wcs(wcs,height)
+        markers=[{'x':round(x/sw*100,3),'y':round(y/sh*100,3),'mag':mag,
+                  'name':name,'residual_px':round(res/scale,2)}
+                 for x,y,res,mag,name,_ in pairs[:max_markers]]
+        return {'markers':markers,'north':celestial_north(corrected),'image_y_flipped':flipped,
+                'verified':True,'detected_features':len(detections),'reference_matches':len(pairs),
+                'control_matches':max(controls),'median_residual_px':round(sorted(p[2] for p in pairs)[len(pairs)//2]/scale,2),
+                'note':'Verified catalogue/photo point sources, unique orientation and shifted-sky false-match controls. '
+                        'Wide-lens edge positions remain approximate.'}
     except Exception:
-        # Overlay failure must never invalidate an otherwise legitimate solve.
-        return {'markers':[],'north':celestial_north(wcs),'note':'Star marker cross-check unavailable. The valid ASTAP centre solution can still be reviewed.'}
+        return {'markers':[],'north':None,'verified':False,
+                'note':'Independent photo-star verification unavailable; no calibration can be trusted from this solve.'}

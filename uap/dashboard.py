@@ -3206,6 +3206,13 @@ def plate_calibration():
                        initial_photo=selected,setup_error=request.args.get('error',''),setup_notice=request.args.get('setup',''),
                        camera_capabilities=capture_capabilities(),camera_pointing=read_config())
 
+@app.route('/sky-maps/calibration/photo/<token>')
+def plate_calibration_photo_info(token):
+    if not is_admin():abort(403)
+    from plate_solving import photograph_info
+    try:return jsonify(photograph_info(token))
+    except (ValueError,OSError) as exc:return jsonify(error=str(exc)),400
+
 @app.route('/assets/plate-calibration.js')
 def plate_calibration_js():
     if not is_admin():abort(403)
@@ -3328,7 +3335,12 @@ def plate_calibration_solve():
     try:return jsonify(job=queue_solve(request.form.get('token',''),field_height=float(request.form.get('field_height','67')),
         auto_retry=request.form.get('auto_retry','yes')=='yes',pointing=request.form.get('pointing','none'),
         bearing=request.form.get('bearing'),elevation=request.form.get('elevation'),
-        central_crop=request.form.get('central_crop','yes')=='yes')),202
+        central_crop=request.form.get('central_crop','yes')=='yes',
+        time_override=request.form.get('time_override',''),
+        time_confirmed=request.form.get('time_confirmed','')=='yes',
+        use_red_zones=request.form.get('use_red_zones','')=='yes',
+        zones_confirmed=request.form.get('zones_confirmed','')=='yes',
+        zones_rotated=request.form.get('zones_rotated','')=='yes')),202
     except (ValueError,OSError) as exc:return jsonify(error=str(exc)),400
 
 @app.route('/sky-maps/calibration/status/<jobid>')

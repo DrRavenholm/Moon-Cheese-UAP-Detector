@@ -461,11 +461,13 @@ GUIDE.extend([
  ]),
 ])
 
-GUIDE.append(('Camera Calibration v1.0.1.9', [
-  ('Known direction', 'An optional camera-centre bearing/elevation hint or explicit zenith uses the original saved photograph time and detector location to narrow the initial ASTAP search. Full-sky fallback remains available. The prefilled top-edge bearing is not necessarily the camera-centre bearing.'),
-  ('Central crop', 'An optional, temporary centre crop can help wide-angle solves. The original full-resolution photograph is never changed; a crop-only WCS is provisional and cannot be saved as a trusted full-frame calibration.'),
-  ('Validation and field of view', 'The FOV result measures the TAN-WCS angular span of the image midlines, not merely the central degrees-per-pixel multiplied by dimensions. Original-image rotation, distortion and edge mapping still require real-photo checking. At least five independent spread catalogue/photo star matches and a valid local direction are needed before Save calibration is enabled.'),
-  ('Lens profiles', 'The optional expandable Lens Profile & Distortion Correction section lets an administrator import a camera-specific OpenCV Brown–Conrady JSON profile, validates model and dimensions, and previews a derived correction using a matching saved photo. An imported profile is UNVERIFIED, not applied to saved evidence or sky overlays. Automatic star/pattern calibration and compatible profile downloads are not yet available.'),
+GUIDE.append(('Camera Calibration v1.0.1.10', [
+  ('Photograph capture time', 'The selected photo shows detector-local time, UTC and its source. Photos captured in v1.0.1.10 store an approximate camera-capture window midpoint; earlier photo metadata records time after capture, or falls back to file modification time if metadata is missing. If that source is wrong, the administrator can provide and confirm original UTC for this solve only. The photograph is never changed.'),
+  ('Known direction and zenith', 'An optional approximate camera-centre bearing/elevation hint narrows the initial ASTAP search. For a camera pointing straight up choose Zenith: Moon Cheese calculates 90° elevation and no compass bearing is required. The detector location and photo UTC are used; the unrestricted fallback remains available.'),
+  ('Red Detection Zones for calibration', 'Under Camera Calibration, optionally reuse saved RED exclusion polygons to mask foreground trees, houses and lamps in temporary image-processing copies. Preview alignment over the selected photo, optionally rotate the mask 180°, and explicitly confirm it aligns before solving. Existing zone enablement and green monitored areas do not control this opt-in. Original photographs and monitoring zones remain unchanged. Red zones cannot correct every false match or physical window reflection.'),
+  ('Retry and focus diagnostics', 'The original, gradient, two nearby field-of-view estimates and optional central crop remain available. The automatic sequence can also attempt a slower high-detail ASTAP search with fixed 1× downsampling. This increases processing time and CPU cost, so attempts remain bounded. Large HFD can arise from broad/blurred stars, distortion, tracking or artefacts; star count alone does not establish solvability.'),
+  ('Verification and saving', 'A green circle is only shown after compact point-source, catalogue geometry, strict positional error, distribution, displaced-sky false-match and unambiguous orientation checks pass. At least eight robust full-photo matches, an interpretable photo timestamp and local bearing/elevation are needed before Save Calibration. ASTAP Solved without independent alignment remains provisional. Crop-only solutions cannot be saved as trusted full-image calibration. Wide-angle edge distortion is not fully calibrated.'),
+  ('Lens profiles', 'A camera-specific OpenCV Brown–Conrady JSON lens profile may be imported for derived preview only. Sensor, lens, dimensions and recorded rotation (when known) are checked; imported profiles remain UNVERIFIED. No geometric correction is silently applied to original media or sky overlays; compatible model-specific downloads and individual star-based lens calibration remain future work.'),
  ] ))
 
 def help_html():
@@ -489,7 +491,7 @@ def help_html():
         ('Time-lapse Studio',['Time-lapse Studio','Time-lapse Studio — corrections','Time-lapse storage planning']),
         ('Photograph Gallery',['Photograph Gallery']),
         ('Public observation pages',['Public observation pages'])]),
- ('Sky Maps', [('Explore sky & Earth',['Sky Maps exploration']),('Data & Updates',['Sky Maps data & updates']),('Camera Calibration',['Offline plate solving','Camera Calibration v1.0.1.9'])]),
+ ('Sky Maps', [('Explore sky & Earth',['Sky Maps exploration']),('Data & Updates',['Sky Maps data & updates']),('Camera Calibration',['Offline plate solving','Camera Calibration v1.0.1.10'])]),
       ('Administration', [
         ('Camera & Detector Settings',['Camera settings','Event-storm protection','Detection zones']),
         ('Accounts and access',['Accounts and access']),

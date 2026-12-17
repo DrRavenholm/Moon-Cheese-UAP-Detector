@@ -46,7 +46,24 @@ CALIBRATION_PAGE = r"""
  </div>
  <p id="plate-capture-status" class="note" role="status"></p>
  <div id="plate-selected-area" hidden>
-  <h3>Selected photograph</h3><img id="plate-image" class="eventimg" alt="Saved star photograph selected for offline calibration" style="max-height:520px">
+  <h3>Selected photograph</h3>
+  <div class="plate-zone-preview-wrap" id="plate-zone-preview-wrap">
+   <img id="plate-image" alt="Saved star photograph selected for offline calibration">
+   <svg id="plate-zone-preview" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Red foreground exclusion zones (preview only)" hidden></svg>
+  </div>
+  <div class="panel" id="plate-photo-metadata">
+   <h3>Photograph date, time and source</h3>
+   <div class="grid">
+    <div><span class="muted">Detector local date/time</span><div class="value" id="plate-time-local">Loading…</div></div>
+    <div><span class="muted">UTC used for sky position</span><div class="value" id="plate-time-utc">Loading…</div></div>
+   </div>
+   <p class="note" id="plate-time-provenance">Reading original capture metadata…</p>
+   <details class="setting-section"><summary>Correct a historical photograph time (only if needed)</summary>
+    <div class="setting-content"><p class="note">Enter the original date/time in <strong>UTC</strong>, not local time. This applies to this solve only; it never changes the photograph. Use it if the displayed timestamp came from file modification time, or if another timestamp is incorrect.</p>
+     <label>Confirmed original UTC time<input id="plate-time-override" type="datetime-local" step="1"></label>
+     <label class="checkline"><input id="plate-time-correct" type="checkbox"> Use this confirmed UTC time for this solve</label>
+    </div></details>
+  </div>
   <label>Approximate vertical field of view in degrees <input type="number" id="plate-fov" min="20" max="85" step="1" value="67"></label>
   <p class="note">Camera Module 3 Wide: start around 67° vertically. This is an estimate; Moon Cheese can try a small range around it without changing the saved camera settings.</p>
   <label class="checkline"><input type="checkbox" id="plate-auto-retry" checked> Automatically try a background-corrected copy and nearby field-of-view estimates if the first solve fails</label>
@@ -62,8 +79,20 @@ CALIBRATION_PAGE = r"""
     <label>Centre bearing (degrees clockwise from north)<input id="plate-bearing-hint" type="number" min="0" max="359" step="1" value="{{camera_pointing.image_top_bearing or 0}}"></label>
     <label>Centre elevation (degrees above horizon)<input id="plate-elevation-hint" type="number" min="0" max="90" step="1" value="{{camera_pointing.camera_elevation if camera_pointing.camera_elevation is not none else 90}}"></label>
    </div>
-   <p class="note">The prefilled bearing comes from your existing <em>top-edge</em> setting; it is not necessarily the optical centre. Review or change it before choosing manual mode. Location and original photo time are used only when available.</p>
+   <p class="note" id="plate-pointing-note">Straight up is elevation 90° and requires NO compass bearing. The manual fields are only for cameras pointed elsewhere. A saved top-edge compass setting is not necessarily the optical-centre bearing.</p>
   </div></details>
+  <details class="setting-section panel" id="plate-mask-options"><summary>Foreground exclusion using existing red Detection Zones (optional)</summary>
+   <div class="setting-content">
+    <p class="note">Reuse the red exclusion polygons already drawn for monitoring. Green monitored zones are ignored. You can preview the red shapes on this saved photograph and exclude trees, buildings and streetlights from temporary star solving and cross-checks. Your original photo and saved zones never change.</p>
+    <label class="checkline"><input id="plate-use-red-zones" type="checkbox"> Use saved red zones during this calibration</label>
+    <div id="plate-zone-controls" hidden>
+     <label>Zone orientation on this photo<select id="plate-mask-rotation"><option value="0">As shown in current Detection Zones</option><option value="180">Rotate red zones 180° on this photograph</option></select></label>
+     <p class="note" id="plate-zone-count">Checking saved red zones…</p>
+     <label class="checkline"><input id="plate-zone-confirm" type="checkbox"> I can see that the red preview aligns with foreground obstructions in this photograph</label>
+    </div>
+    <p class="note">Older saved photos may have a different camera rotation. Do not enable masking if these polygons fail to align with the selected image.</p>
+   </div>
+  </details>
   <label class="checkline"><input type="checkbox" id="plate-central-crop" checked> Try a temporary central crop if full-frame solving fails</label>
   <p class="note">A crop solution is provisional; it is mapped back to original image coordinates, but it is not sufficient to validate distortion across the full photograph.</p>
   <button type="button" id="plate-solve" {% if not support.solver_installed or not support.index_installed %}disabled{% endif %}>Calibrate from these stars</button>
@@ -76,7 +105,7 @@ CALIBRATION_PAGE = r"""
   <p class="note" id="plate-diag-intro">Diagnostics will appear during and after a solve.</p>
   <div class="grid" id="plate-diag-metrics"></div>
   <ol id="plate-diag-attempts" class="plate-attempts"></ol>
-  <p class="note">Image features are estimates, not identified catalogue stars. Failed-solve reports are kept for seven days (up to 100 recent jobs) so you can review them after closing the page. A failed solve is never saved as a calibration. Administrator-only.</p>
+  <p class="note">Image features are estimates, not identified catalogue stars. High HFD may mean defocus, trailing, distortion or other image artefacts; it does not identify a cause by itself. Slow high-detail retries are bounded. Failed-solve reports are kept for seven days (up to 100 recent jobs) so you can review them after closing the page. A failed solve is never saved as a calibration. Administrator-only.</p>
  </div></details>
  <div id="plate-result" hidden>
   <div class="plate-review-photo-wrap" id="plate-review-wrap">
@@ -141,6 +170,10 @@ CALIBRATION_PAGE = r"""
  <img id="plate-lens-preview-image" class="eventimg" style="max-height:450px" alt="Side-by-side original and derived geometric preview" hidden>
 </div></details>
 <style>
+ .plate-zone-preview-wrap{position:relative;width:100%;max-width:100%;line-height:0;margin:12px 0;overflow:hidden}
+ .plate-zone-preview-wrap img{display:block;width:100%;height:auto;max-width:100%}
+ .plate-zone-preview-wrap svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+ #plate-pointing-coordinates[hidden],#plate-zone-controls[hidden],#plate-zone-preview[hidden]{display:none!important}
  .plate-review-photo-wrap{position:relative;max-width:100%;border:1px solid var(--line,#43566b);border-radius:10px;overflow:hidden;background:#081320;line-height:0;margin:12px 0}
  .plate-review-photo{width:100%;height:auto;display:block;object-fit:contain}
  .plate-visual-overlay{position:absolute;inset:0;pointer-events:none;transition:opacity .1s}
