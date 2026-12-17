@@ -1,6 +1,6 @@
 # Install Moon Cheese UAP Detector
 
-This guide describes the public stable installer, administrator credentials, initial setup and optional prerelease testing. The latest v1.0.1.9 release uses the existing versioned archive/checksum installation process.
+This guide describes the public stable installer, administrator credentials, initial setup and optional prerelease testing. The latest v1.0.1.10 release uses the existing versioned archive/checksum installation process.
 
 ## Before installation
 

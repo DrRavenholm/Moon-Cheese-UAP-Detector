@@ -26,7 +26,7 @@ To publish, extract **that exact release archive** on the PC. In the GitHub **Co
 
 ## GitHub Release format and verification
 
-For any **authorised stable version** (for example `v1.0.1.9`):
+For any **authorised stable version** (for example `v1.0.1.10`):
 
 1. Extract the complete source-and-installer archive and upload its contents to the repository **Code** tab in batches (no more than 100 files per batch), preserving directories. Commit the complete source first.
 2. Draft a GitHub Release. Create the version tag from the **updated source commit** and select an ordinary stable release; use the prerelease checkbox only for explicitly authorised prereleases.

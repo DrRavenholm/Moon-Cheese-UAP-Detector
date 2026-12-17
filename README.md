@@ -76,6 +76,7 @@ A successful solve identifies the celestial coordinates in the photograph, and c
 
 - [Installation and detailed setup](docs/INSTALLATION.md)
 - [Current feature roadmap](docs/PROJECT_ROADMAP.md)
+- **v1.0.1.10:** corrected photo timestamp display and source, opt-in red-zone calibration masking, strict real-star/orientation verification, additional bounded ASTAP retries and safer trusted saving. Real Pi acceptance remains outstanding.
 - **v1.0.1.9:** filtered all-pages recording deletion with safety/progress; optional ASTAP pointing and crop retries; revised wide-field geometry; optional, preview-only lens-profile import. Actual Pi acceptance remains outstanding.
 - [Changes in each release](CHANGELOG.md) and [full Version History](VERSION_HISTORY.md)
 - [Software updates and repair](docs/UPDATES_PLAN.md)

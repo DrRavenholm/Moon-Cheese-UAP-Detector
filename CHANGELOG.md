@@ -1,3 +1,14 @@
+## v1.0.1.10 — Camera Calibration Reliability and Verified Star Alignment (17 December 2026)
+
+- Show the selected photograph’s detector-local date/time, UTC timestamp, provenance and confidence. Capture new camera-window midpoint metadata; let administrators confirm a different UTC for older photos without changing originals.
+- Use zenith automatically at 90° elevation without requiring a compass bearing; hide unnecessary manual controls and retain broad unrestricted ASTAP fallback.
+- Optionally preview and use existing RED detection exclusion polygons on temporary calibration images only, independent of normal detection enablement. Require explicit alignment confirmation; support a 180° zone-preview adjustment and detect zones changed during a queued job.
+- Replace permissive bright-dot star counting with compact point-source geometry, stringent WCS positional residuals, sky-field distribution, shifted-sky false-match controls, and a unique image-Y orientation test. Do not draw or save unverified matches.
+- Add bounded ASTAP high-detail slow-search and 1× binning retries after the original, gradient, nearby-FOV, and crop attempts. Report their actual settings and failure reasons. An unsolvable image remains a legitimate failure.
+- Require eight or more robust independent full-photo matches, unambiguous orientation, usable photo time and local sky direction before Save Calibration. Crop-only and weak solutions remain provisional.
+- Keep optional imported lens profiles preview-only and check recorded capture rotation against profile orientation when known. No automatic lens download or correction of original evidence.
+- Preserve filtered all-pages recording cleanup, detector modes, camera ownership, Photography, Sky Maps, offline W08, services, themes, user data, configuration and the unchanged GitHub update workflow. Real full-resolution Pi+W08 acceptance is still necessary.
+
 ## v1.0.1.9 — Filtered Recording Cleanup and Camera Calibration Integrity (17 December 2026)
 
 - Added a separate administrator-only **all matching — every page** recording deletion preview, exact eligible/protected counts, disk estimate, one confirmation and a bounded background worker with progress retained across page refresh. Existing per-page selection and the five Storage Management tabs remain unchanged.

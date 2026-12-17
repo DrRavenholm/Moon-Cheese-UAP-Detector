@@ -1,6 +1,6 @@
-# Moon Cheese UAP Detector v1.0.1.9
+# Moon Cheese UAP Detector v1.0.1.10
 
-**Current complete installation, upgrade and repair package (v1.0.1.9).**
+**Current complete installation, upgrade and repair package (v1.0.1.10).**
 Official GitHub: https://github.com/DrRavenholm/Moon-Cheese-UAP-Detector  
 Licence: GNU General Public License v3.0 (`LICENSE`)
 
@@ -36,12 +36,12 @@ For an intentionally published public prerelease test, the same bootstrap can be
 
 ## Install, upgrade or repair from the full archive
 
-Download the official `moon-cheese-uap-detector-v1.0.1.9.tar.gz` and matching external `SHA256SUMS` from the corresponding GitHub Release **after that version has been published**. Verify the archive checksum, then run:
+Download the official `moon-cheese-uap-detector-v1.0.1.10.tar.gz` and matching external `SHA256SUMS` from the corresponding GitHub Release **after that version has been published**. Verify the archive checksum, then run:
 
 ```bash
 sha256sum -c SHA256SUMS
-tar -xzf moon-cheese-uap-detector-v1.0.1.9.tar.gz
-cd moon-cheese-uap-detector-v1.0.1.9
+tar -xzf moon-cheese-uap-detector-v1.0.1.10.tar.gz
+cd moon-cheese-uap-detector-v1.0.1.10
 sudo bash install.sh
 ```
 
@@ -88,7 +88,7 @@ This removes the locally stored private GitHub test token; it does not change Cl
 
 ## Release and test status
 
-This package includes only the complete application, its installer, service definitions, necessary icon assets, verification manifest, licence and end-user documentation. Developer tests and test reports are kept separately and are not installed. Pi Zero 2 W, Pi 5, other SBCs and iOS Home Screen behaviour remain experimental or unverified on all target devices. The anonymous prerelease one-line install and previous GitHub upgrade/repair have passed physical Raspberry Pi tests, but the v1.0.1.9 bulk-cleanup, calibration, profile-preview and upgrade/repair changes require separate real-hardware acceptance before declaring them hardware-tested.
+This package includes only the complete application, its installer, service definitions, necessary icon assets, verification manifest, licence and end-user documentation. Developer tests and test reports are kept separately and are not installed. Pi Zero 2 W, Pi 5, other SBCs and iOS Home Screen behaviour remain experimental or unverified on all target devices. The anonymous prerelease one-line install and previous GitHub upgrade/repair have passed physical Raspberry Pi tests, but the v1.0.1.10 calibration date/time, masked solves, strong independent star matching, harder ASTAP retries and upgrade/repair changes require separate real-hardware acceptance before declaring them hardware-tested.
 
 ## Project information
 
