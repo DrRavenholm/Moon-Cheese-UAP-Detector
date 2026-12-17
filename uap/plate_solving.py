@@ -18,6 +18,7 @@ from common import DATA, read_config
 from photography import ROOT as PHOTO_ROOT, output_path, result_path
 from sky_map_data import ROOT as SKY_DATA
 from plate_diagnostics import image_quality, prepare_background_equalized, parse_analysis, failure_reason
+from plate_geometry import pixel_sky, footprint, crop_fov, crop_wcs, flip_y_wcs, pointing_to_radec
 
 ROOT = DATA / 'plate-solving'
 REQUESTS = ROOT / 'requests'
@@ -78,9 +79,15 @@ def photograph_date(token, path):
     return datetime.fromtimestamp(path.stat().st_mtime,timezone.utc)
 
 
-def queue_solve(token, *, field_height=67.0, auto_retry=True):
+def queue_solve(token, *, field_height=67.0, auto_retry=True, pointing='none', bearing=None, elevation=None, central_crop=True):
     source=photo_source(token)
     if not 20 <= float(field_height) <= 85: raise ValueError('Choose a plausible vertical field of view, 20–85 degrees')
+    if pointing not in ('none','manual','zenith'):raise ValueError('Choose a valid camera pointing option.')
+    if pointing=='manual':
+        try:bearing=float(bearing);elevation=float(elevation)
+        except (TypeError,ValueError):raise ValueError('Enter the approximate camera-centre bearing and elevation.')
+        if not (math.isfinite(bearing) and 0<=bearing<360 and math.isfinite(elevation) and 0<=elevation<=90):
+            raise ValueError('Enter a camera-centre bearing of 0–359° and elevation of 0–90°.')
     if not solver_path():raise ValueError('Install ASTAP before solving a photograph')
     if not W08.is_file():raise ValueError('Download the W08 wide-field star index first')
     REQUESTS.mkdir(parents=True,exist_ok=True,mode=0o750)
@@ -88,7 +95,8 @@ def queue_solve(token, *, field_height=67.0, auto_retry=True):
     jobid=secrets.token_hex(16)
     _write(RESULTS/(jobid+'.json'),{'state':'queued','message':'Waiting for offline plate solver','token':token})
     _write(REQUESTS/(jobid+'.json'),{'token':token,'field_height':float(field_height),
-                                   'auto_retry':bool(auto_retry),'created':time.time()})
+                                   'auto_retry':bool(auto_retry),'pointing':pointing,'bearing':bearing,'elevation':elevation,
+                                   'central_crop':bool(central_crop),'created':time.time()})
     return jobid
 
 
@@ -161,25 +169,22 @@ def parse_ini(content):
     return output
 
 
-def _orientation(solution, captured, lat, lon):
-    """Convert J2000 WCS central coordinates to local horizon using Skyfield."""
+def _orientation(solution, captured, lat, lon, width, height):
+    """True image-centre altitude/azimuth and direction toward top-edge pixels."""
     from skyfield.api import load, load_file, wgs84, Star
     ephemeris=SKY_DATA/'planets'/'de440s.bsp'
     if not ephemeris.is_file():raise ValueError('Download the planetary ephemeris to determine bearing and elevation')
     earth=load_file(str(ephemeris))['earth']
     skytime=load.timescale(builtin=True).from_datetime(captured)
     place=earth+wgs84.latlon(latitude_degrees=lat, longitude_degrees=lon)
-    ra=solution['CRVAL1'];dec=solution['CRVAL2']
-    def altaz(a,d):
+    def altaz(x,y):
+        a,d=pixel_sky(solution,x,y)
         star=Star(ra_hours=a/15.0, dec_degrees=d)
         alt,az,_=place.at(skytime).observe(star).apparent().altaz()
         return float(alt.degrees),float(az.degrees)
-    alt,az=altaz(ra,dec)
-    # Small offset toward *top* of original solved image, derived from WCS.
-    ystep=-12.0
-    north_dec=max(-89.99,min(89.99,dec+solution['CD2_2']*ystep))
-    up_ra=(ra+solution['CD1_2']*ystep/max(0.02,math.cos(math.radians(dec))))%360
-    up_alt,up_az=altaz(up_ra,north_dec)
+    x=(width-1)/2;y=(height-1)/2
+    alt,az=altaz(x,y)
+    up_alt,up_az=altaz(x,max(0,y-100))
     east=math.radians(((up_az-az+180)%360)-180)*math.cos(math.radians(alt))
     north=math.radians(up_alt-alt)
     bearing_up=math.degrees(math.atan2(east,north))%360 if abs(east)+abs(north)>1e-12 else None
@@ -207,20 +212,28 @@ def _ini_fields(content):
     return output
 
 
-def _attempt_plan(source, prepared, fov, auto_retry):
-    """Few bounded attempts, original first, original never overwritten."""
-    attempts = [('Original photograph', source, fov)]
+def _attempt_plan(source, prepared, fov, auto_retry, hint=None, cropped=None):
+    """Bounded solve plan, always retain full-sky full-frame fallback."""
+    attempts=[]
+    if hint:
+        attempts.append(('Position-assisted original',source,fov,hint,None))
+        if auto_retry and prepared is not None:
+            attempts.append(('Position-assisted gradient correction',prepared,fov,hint,None))
+    attempts.append(('Original photograph',source,fov,None,None))
     if prepared is not None and auto_retry:
         attempts += [
-            ('Sky-gradient corrected', prepared, fov),
-            ('Sky-gradient corrected · narrower FOV', prepared, max(20, round(fov*.85, 2))),
-            ('Sky-gradient corrected · wider FOV', prepared, min(85, round(fov*1.15, 2))),
+            ('Sky-gradient corrected',prepared,fov,None,None),
+            ('Sky-gradient corrected · narrower FOV',prepared,max(20,round(fov*.85,2)),None,None),
+            ('Sky-gradient corrected · wider FOV',prepared,min(85,round(fov*1.15,2)),None,None),
         ]
+    if cropped is not None and auto_retry:
+        crop_path,left,top,crop_fraction=cropped
+        attempts.append(('Central crop · wide-angle retry',crop_path,round(crop_fov(fov,crop_fraction),2),None,(left,top)))
     return attempts
 
 
-def solve(token, field_height, *, executable=None, root=None, timeout=75, auto_retry=True,
-          progress=None):
+def solve(token, field_height, *, executable=None, root=None, timeout=45, auto_retry=True,
+          progress=None,pointing='none',bearing=None,elevation=None,central_crop=True):
     """Run a bounded offline ASTAP attempt sequence with diagnostics on failure."""
     source = photo_source(token)
     exe = executable or solver_path()
@@ -234,8 +247,21 @@ def solve(token, field_height, *, executable=None, root=None, timeout=75, auto_r
         raise ValueError('Choose an approximate vertical field of view from 20 to 85 degrees')
     ROOT.mkdir(parents=True,exist_ok=True,mode=0o750)
     exposure_date = photograph_date(token,source)
+    hint=None
+    if pointing in ('manual','zenith'):
+        try:
+            from sky_map_engine import coordinates
+            lat,lon=coordinates()
+            if pointing=='zenith':bearing,elevation=0,90
+            ra,dec=pointing_to_radec(exposure_date,lat,lon,bearing,elevation)
+            hint={'ra':round(ra/15,7),'spd':round(dec+90,7),'radius':35 if pointing=='zenith' else 45}
+        except (ValueError,TypeError,ImportError,OSError) as exc:
+            # Hint is optional: the original, unrestricted solve is mandatory.
+            hint=None
     diagnostics = {'requested_fov_deg':round(fov,2),
-                   'solver':'ASTAP offline', 'auto_retry':bool(auto_retry)}
+                   'solver':'ASTAP offline', 'auto_retry':bool(auto_retry),
+                   'pointing_hint':pointing if hint else 'unavailable',
+                   'pointing_note':'Approximate initial search only; full-sky fallback retained.' if hint else 'Full-sky search.'}
     attempts=[]
 
     def update(message):
@@ -266,19 +292,40 @@ def solve(token, field_height, *, executable=None, root=None, timeout=75, auto_r
             except (ImportError, ValueError, OSError):
                 diagnostics['preprocessing_note'] = 'Temporary sky-gradient correction could not be prepared.'
 
-        plan=_attempt_plan(source, prepared, fov, auto_retry)
+        cropped=None
+        if auto_retry and central_crop:
+            try:
+                import cv2
+                original=cv2.imread(str(source),cv2.IMREAD_GRAYSCALE)
+                if original is not None and min(original.shape[:2])>=600:
+                    h,w=original.shape[:2]
+                    fraction=.67
+                    cw,ch=int(w*fraction),int(h*fraction)
+                    left,top=(w-cw)//2,(h-ch)//2
+                    crop_path=workspace/'central-crop.png'
+                    if cv2.imwrite(str(crop_path),original[top:top+ch,left:left+cw]):
+                        cropped=(crop_path,left,top,fraction)
+                    del original
+            except (ImportError,OSError,ValueError):
+                diagnostics['crop_note']='Central crop retry could not be prepared.'
+        plan=_attempt_plan(source, prepared, fov, auto_retry,hint,cropped)
         solution=None
+        used_crop=None
         selected_source=source
-        for index,(label, input_photo, try_fov) in enumerate(plan,1):
+        for index,(label, input_photo, try_fov, search_hint, crop_offset) in enumerate(plan,1):
             update('ASTAP attempt '+str(index)+' of '+str(len(plan))+': '+label+'…')
             prefix=str(workspace/('attempt-'+str(index)))
             command=[exe,'-f',str(input_photo),'-fov',str(try_fov),'-r','180',
                      '-D','w08','-d',str(dbroot),'-z','0','-o',prefix]
+            if search_hint:
+                command += ['-ra',str(search_hint['ra']),'-spd',str(search_hint['spd']),'-r',str(search_hint['radius'])]
+                # Existing -r 180 is replaced, not duplicated on ASTAP command lines.
+                radius_index=command.index('-r');del command[radius_index:radius_index+2]
             began=time.monotonic()
             entry={'attempt':index,'method':label,'fov_deg':try_fov}
             try:
                 run=subprocess.run(command,capture_output=True,text=True,
-                        timeout=max(5,min(90,float(timeout))),
+                        timeout=max(5,min(45,float(timeout))),
                         stdin=subprocess.DEVNULL,check=False)
                 entry['exit_code']=int(run.returncode)
                 entry['astap_analysis']=parse_analysis(run.stdout)
@@ -291,6 +338,10 @@ def solve(token, field_height, *, executable=None, root=None, timeout=75, auto_r
                         solution=parse_ini(ini.read_text(encoding='utf-8',errors='replace')[:20000])
                         entry['state']='solved'
                         entry['reason']='ASTAP solved and returned a complete coordinate solution.'
+                        if crop_offset:
+                            solution=crop_wcs(solution,crop_offset[0],crop_offset[1])
+                            used_crop=True
+                        else:used_crop=False
                         selected_source=input_photo
                     except ValueError as exc:
                         entry['state']='failed'
@@ -325,36 +376,43 @@ def solve(token, field_height, *, executable=None, root=None, timeout=75, auto_r
                 message='Plate solving failed: no reliable star-pattern match, including the bounded retry attempts.'
             raise PlateSolveError(message,diagnostics=diagnostics,attempts=attempts)
 
+    # Original pixel dimensions are essential for the crop-WCS offset, WCS
+    # footprint and image-up heading. No analysis result is written to source.
+    import cv2
+    original=cv2.imread(str(source),cv2.IMREAD_GRAYSCALE)
+    if original is None:raise PlateSolveError('The original calibration photograph could not be reopened.',diagnostics=diagnostics,attempts=attempts)
+    height,width=original.shape[:2]
     # Independent, evidence-based overlay against the ORIGINAL photograph.
     # Do not draw markers from transformed/preprocessed pixel positions.
     from plate_overlay import crosscheck
     overlay=crosscheck(source,solution)
+    if overlay.pop('image_y_flipped',False):
+        solution=flip_y_wcs(solution,height)
+        diagnostics['wcs_coordinate_convention']='Confirmed bottom-up source coordinates, converted to original image pixels.'
     lat,lon=None,None
     try:
         from sky_map_engine import coordinates
         lat,lon=coordinates()
-        orientation=_orientation(solution,exposure_date,lat,lon)
+        orientation=_orientation(solution,exposure_date,lat,lon,width,height)
     except (ValueError,ImportError,KeyError,OSError):
         orientation={'bearing_deg':None,'elevation_deg':None,'image_up_heading_deg':None}
     try:
-        import cv2
-        original=cv2.imread(str(source),cv2.IMREAD_GRAYSCALE)
-        if original is None:raise ValueError('Cannot inspect photograph dimensions')
-        h,w=original.shape[:2]
-        vscale=math.hypot(solution['CD1_2'],solution['CD2_2'])
-        hscale=math.hypot(solution['CD1_1'],solution['CD2_1'])
-        approx_hfov=round(w*hscale,2)
-        approx_vfov=round(h*vscale,2)
-    except (ImportError,ValueError,OSError):
+        approx_hfov,approx_vfov=footprint(solution,width,height)
+    except (ValueError,KeyError,TypeError):
         approx_hfov=approx_vfov=None
+    centre_ra,centre_dec=pixel_sky(solution,(width-1)/2,(height-1)/2)
+    match_count=len(overlay.get('markers',[]))
+    trustworthy=match_count>=5 and not used_crop and orientation['bearing_deg'] is not None
+    if used_crop:diagnostics['crop_solution_note']='Crop solution is provisional; full-frame geometry and distortion remain unverified.'
     return {'state':'solved','message':'ASTAP matched the photograph against its offline star index',
             'token':token,'capture_utc':exposure_date.isoformat(), 'solved_utc':datetime.now(timezone.utc).isoformat(),
-            'latitude':lat,'longitude':lon,'ra_deg':round(solution['CRVAL1'],6),
-            'dec_deg':round(solution['CRVAL2'],6),**orientation,
+            'latitude':lat,'longitude':lon,'ra_deg':round(centre_ra,6),
+            'dec_deg':round(centre_dec,6),**orientation,
             'rotation_deg':solution.get('CROTA2'),'approx_hfov_deg':approx_hfov,'approx_vfov_deg':approx_vfov,
             'wcs':{key:value for key,value in solution.items() if key!='CROTA2'},
             'overlay':overlay, 'diagnostics':diagnostics, 'attempts':attempts,
-            'warning':('The sky location was solved, but local bearing/elevation are unavailable. Check detector location and download the JPL planetary ephemeris. ' if orientation['bearing_deg'] is None else '') + 'Wide-angle lens distortion is not yet calibrated. Angular measurements are approximate, especially near image edges. Existing camera settings have not changed.'}
+            'verified':trustworthy,'crop_only':bool(used_crop),'match_count':match_count,
+            'warning':('A solution was found, but it is not independently verified and cannot yet be saved. ' if not trustworthy else '') + ('The sky location was solved, but local bearing/elevation are unavailable. Check detector location and download the JPL planetary ephemeris. ' if orientation['bearing_deg'] is None else '') + 'Wide-angle lens distortion is not yet calibrated. Angular measurements are approximate, especially near image edges. Existing camera settings have not changed.'}
 
 
 def process_requests():
@@ -374,7 +432,9 @@ def process_requests():
                 _write(RESULTS/(jobid+'.json'),{'state':'running','message':message,'token':token,
                        'diagnostics':diagnostics,'attempts':attempts})
             payload=solve(token,float(job.get('field_height',67)),
-                          auto_retry=job.get('auto_retry',True),progress=report)
+                          auto_retry=job.get('auto_retry',True),pointing=job.get('pointing','none'),
+                          bearing=job.get('bearing'),elevation=job.get('elevation'),
+                          central_crop=job.get('central_crop',True),progress=report)
             _write(RESULTS/(jobid+'.json'),payload)
         except PlateSolveError as exc:
             _write(RESULTS/(jobid+'.json'),{'state':'error','message':str(exc)[:240],
@@ -386,6 +446,8 @@ def process_requests():
 def save_calibration(jobid):
     payload=result(jobid)
     if payload.get('state')!='solved':raise ValueError('Only a successful plate solution can be saved')
+    if payload.get('crop_only') or not payload.get('verified') or int(payload.get('match_count',0))<5:
+        raise ValueError('Calibration cannot be saved until at least five independent catalogue/photo stars are verified in the full original image and a valid local direction is available.')
     photo_source(payload['token'])
     selected={k:payload[k] for k in ('token','capture_utc','solved_utc','latitude','longitude',
         'ra_deg','dec_deg','bearing_deg','elevation_deg','image_up_heading_deg','rotation_deg',

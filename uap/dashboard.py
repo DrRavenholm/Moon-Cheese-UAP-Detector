@@ -1880,6 +1880,45 @@ def storage_js():
     return Response((Path(__file__).parent/'storage_ui.js').read_text(),mimetype='application/javascript')
 
 
+@app.route('/assets/storage-bulk.js')
+def storage_bulk_js():
+    if not is_admin():abort(403)
+    return send_file(Path(__file__).with_name('storage_bulk.js'),mimetype='application/javascript',max_age=3600)
+
+
+@app.route('/storage/recordings/bulk/preview',methods=['POST'])
+def storage_bulk_preview():
+    if not is_admin():abort(403)
+    check_csrf()
+    from bulk_recordings import preview
+    try:return jsonify(preview(request.form))
+    except (ValueError,OSError) as exc:return jsonify(error=str(exc)),400
+
+
+@app.route('/storage/recordings/bulk/confirm',methods=['POST'])
+def storage_bulk_confirm():
+    if not is_admin():abort(403)
+    check_csrf()
+    from bulk_recordings import queue
+    try:return jsonify(queue(request.form.get('token',''))),202
+    except (ValueError,OSError) as exc:return jsonify(error=str(exc)),409
+
+
+@app.route('/storage/recordings/bulk/status/<jobid>')
+def storage_bulk_status(jobid):
+    if not is_admin():abort(403)
+    from bulk_recordings import status
+    try:return jsonify(status(jobid))
+    except ValueError as exc:return jsonify(error=str(exc)),404
+
+
+@app.route('/storage/recordings/bulk/latest')
+def storage_bulk_latest():
+    if not is_admin():abort(403)
+    from bulk_recordings import latest
+    return jsonify(latest())
+
+
 @app.route('/storage', methods=['GET', 'POST'])
 def storage_page():
     if not is_admin(): abort(403)
@@ -1924,7 +1963,16 @@ def storage_page():
     except (ValueError,TypeError):page=1
     protection=request.args.get('protection','all')
     if protection not in ('all','protected','unprotected'):protection='all'
-    all_rows=media_rows(tab,query,status,visibility,sort,older,protection) if tab!='overview' else []
+    date_from=request.args.get('date_from','').strip()[:16] if tab=='recordings' else ''
+    date_to=request.args.get('date_to','').strip()[:16] if tab=='recordings' else ''
+    storage_timezone=read_config().get('schedule_timezone') or 'Europe/London'
+    filter_error=''
+    try:
+        all_rows=media_rows(tab,query,status,visibility,sort,older,protection,
+                            date_from=date_from,date_to=date_to,tzname=storage_timezone) if tab!='overview' else []
+    except ValueError as exc:
+        filter_error=str(exc)
+        all_rows=[]
     total=len(all_rows);tab_bytes=sum(row['bytes'] for row in all_rows)
     pages=max(1,(total+24)//25);page=min(page,pages)
     rows=all_rows[(page-1)*25:page*25]
@@ -1932,6 +1980,7 @@ def storage_page():
     report=disk_report() if tab=='overview' else None
     return render_page(STORAGE_PAGE,title='Storage Management',tab=tab,rows=rows,total=total,
         page=page,pages=pages,status=status,statuses=statuses,visibility=visibility,sort=sort,older=older,query=query,protection=protection,
+        date_from=date_from,date_to=date_to,storage_timezone=storage_timezone,filter_error=filter_error,
         space=space,report=report,tab_bytes=tab_bytes,terminal=oj.TERMINAL,
         deleted=int(request.args['deleted']) if request.args.get('deleted','').isdigit() else None,
         reclaimed=int(request.args.get('reclaimed',0)) if request.args.get('reclaimed','0').isdigit() else 0)
@@ -3145,6 +3194,7 @@ def plate_calibration():
     if not is_admin():abort(403)
     from plate_calibration_pages import CALIBRATION_PAGE
     from plate_solving import setup_status
+    from hardware import capture_capabilities
     available=photos()
     shortlist=available[:80]
     selected=request.args.get('photo','')
@@ -3153,7 +3203,8 @@ def plate_calibration():
             shortlist.append(next(item for item in available if item['token']==selected))
     else:selected=''
     return render_page(CALIBRATION_PAGE,title='Camera Calibration',support=setup_status(),saved_photos=shortlist,
-                       initial_photo=selected,setup_error=request.args.get('error',''),setup_notice=request.args.get('setup',''))
+                       initial_photo=selected,setup_error=request.args.get('error',''),setup_notice=request.args.get('setup',''),
+                       camera_capabilities=capture_capabilities(),camera_pointing=read_config())
 
 @app.route('/assets/plate-calibration.js')
 def plate_calibration_js():
@@ -3241,13 +3292,43 @@ def plate_calibration_capture():
         app.logger.exception('Cannot queue calibration photograph')
         return jsonify(error='Camera could not queue the photograph; check monitoring health'),503
 
+@app.route('/sky-maps/calibration/lens/status')
+def plate_lens_status():
+    if not is_admin():abort(403)
+    from lens_profiles import summary
+    return jsonify(summary())
+
+
+@app.route('/sky-maps/calibration/lens/import',methods=['POST'])
+def plate_lens_import():
+    if not is_admin():abort(403)
+    check_csrf()
+    from lens_profiles import import_profile
+    try:
+        if request.content_length is None or request.content_length>80000:raise ValueError('The profile is too large.')
+        upload=request.files.get('profile')
+        if not upload or not upload.filename.lower().endswith('.json'):raise ValueError('Select a .json Moon Cheese lens profile.')
+        return jsonify(import_profile(upload.stream.read(65537)))
+    except (ValueError,OSError) as exc:return jsonify(error=str(exc)),400
+
+
+@app.route('/sky-maps/calibration/lens/preview/<token>')
+def plate_lens_preview(token):
+    if not is_admin():abort(403)
+    from lens_profiles import preview
+    try:return send_file(preview(token),mimetype='image/jpeg',download_name='derived-lens-profile-preview.jpg',max_age=0)
+    except (ValueError,OSError,ImportError) as exc:return jsonify(error=str(exc)),400
+
+
 @app.route('/sky-maps/calibration/solve',methods=['POST'])
 def plate_calibration_solve():
     if not is_admin():abort(403)
     check_csrf()
     from plate_solving import queue_solve
     try:return jsonify(job=queue_solve(request.form.get('token',''),field_height=float(request.form.get('field_height','67')),
-        auto_retry=request.form.get('auto_retry','yes')=='yes')),202
+        auto_retry=request.form.get('auto_retry','yes')=='yes',pointing=request.form.get('pointing','none'),
+        bearing=request.form.get('bearing'),elevation=request.form.get('elevation'),
+        central_crop=request.form.get('central_crop','yes')=='yes')),202
     except (ValueError,OSError) as exc:return jsonify(error=str(exc)),400
 
 @app.route('/sky-maps/calibration/status/<jobid>')

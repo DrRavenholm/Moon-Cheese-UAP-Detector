@@ -16,6 +16,16 @@ HELP += """<section class='panel' id='sky-lights'><h2>11. Moving sky lights</h2>
 
 # Changelog is bundled with each release; all sites see the same entries.
 RELEASES = [
+  {'version':'1.0.1.9','title':'Filtered Recording Cleanup and Camera Calibration Integrity','date':'17 Dec 2026',
+   'summary':'Cross-page protected recording cleanup, improved ASTAP pointing and geometry, and safe lens-profile foundations.',
+   'changes':[
+     'Select all eligible recordings matching applied Storage Management filters across every page, preview the protected/eligible totals, then confirm a separate bounded cleanup worker with persistent progress.',
+     'Filter recordings by detector-local start/end date and time with explicit DST ambiguity validation. Keep the four other storage tabs and single-page deletion unchanged.',
+     'Add optional known-direction ASTAP hints and temporary central-image crop retries while retaining the original untouched photograph and full-sky fallback.',
+     'Use TAN/WCS angular span calculations, original-photo crop offsets and pixel-sky orientation; require independent full-photo cross-matches before saving trusted calibration.',
+     'Add optional expandable Lens Profile & Distortion Correction controls for strictly validated OpenCV JSON import and derived image preview only. No unverified downloaded profile is silently applied.',
+     'Preserve cameras, media, existing profiles, users, network systems, Sky Maps datasets and downloaded ASTAP/W08 files. Pi hardware acceptance is still required.'
+   ]},
   {'version':'1.0.1.8','title':'Plate Solving Diagnostics and Wide-Field Retries','date':'17 Dec 2026',
    'summary':'Explain why an offline ASTAP solve fails and try a bounded, evidence-preserving sequence before giving up.',
    'changes':[

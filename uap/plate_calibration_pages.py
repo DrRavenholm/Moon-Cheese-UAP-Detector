@@ -18,7 +18,7 @@ CALIBRATION_PAGE = r"""
  {% endif %}
  {% if not support.index_installed %}
  <form id="plate-index-form" method="post" action="{{url_for('plate_calibration_index')}}"><input name="csrf" type="hidden" value="{{csrf}}">
-  <button type="submit">Download W08 star index (about 330 KB)</button>
+  <button type="submit">Download W08 star index (download size varies; installed files may be larger)</button>
   <span class="note">Stored persistently with Sky Maps data; not in the release archive.</span>
  </form>
  <form id="plate-index-upload" method="post" action="{{url_for('plate_calibration_upload_w08')}}" enctype="multipart/form-data"><input name="csrf" type="hidden" value="{{csrf}}">
@@ -51,6 +51,21 @@ CALIBRATION_PAGE = r"""
   <p class="note">Camera Module 3 Wide: start around 67° vertically. This is an estimate; Moon Cheese can try a small range around it without changing the saved camera settings.</p>
   <label class="checkline"><input type="checkbox" id="plate-auto-retry" checked> Automatically try a background-corrected copy and nearby field-of-view estimates if the first solve fails</label>
   <p class="note">Retries are limited and use temporary copies only. The original photograph is not changed. A very wide image may take several minutes on a Raspberry Pi.</p>
+  <details class="setting-section panel"><summary>Known camera direction (optional solving hint)</summary><div class="setting-content">
+   <p class="note">For saved photographs, use the direction the camera was actually facing when that photo was taken. A hint only narrows the first search; Moon Cheese always falls back to an unrestricted solve.</p>
+   <label>Approximate camera-centre pointing<select id="plate-pointing">
+    <option value="none">Unknown — full-sky search</option>
+    <option value="manual">Enter approximate centre bearing and elevation</option>
+    <option value="zenith">Camera points approximately straight up (zenith)</option>
+   </select></label>
+   <div class="options" id="plate-pointing-coordinates" hidden>
+    <label>Centre bearing (degrees clockwise from north)<input id="plate-bearing-hint" type="number" min="0" max="359" step="1" value="{{camera_pointing.image_top_bearing or 0}}"></label>
+    <label>Centre elevation (degrees above horizon)<input id="plate-elevation-hint" type="number" min="0" max="90" step="1" value="{{camera_pointing.camera_elevation if camera_pointing.camera_elevation is not none else 90}}"></label>
+   </div>
+   <p class="note">The prefilled bearing comes from your existing <em>top-edge</em> setting; it is not necessarily the optical centre. Review or change it before choosing manual mode. Location and original photo time are used only when available.</p>
+  </div></details>
+  <label class="checkline"><input type="checkbox" id="plate-central-crop" checked> Try a temporary central crop if full-frame solving fails</label>
+  <p class="note">A crop solution is provisional; it is mapped back to original image coordinates, but it is not sufficient to validate distortion across the full photograph.</p>
   <button type="button" id="plate-solve" {% if not support.solver_installed or not support.index_installed %}disabled{% endif %}>Calibrate from these stars</button>
  </div>
  <p id="plate-error" class="error" role="alert"></p>
@@ -92,6 +107,7 @@ CALIBRATION_PAGE = r"""
    <p>Solved sky coordinates: <strong id="plate-radec">—</strong></p>
    <p>ASTAP image rotation: <strong id="plate-rotation">—</strong></p>
    <p>Independent reference/photo star cross-checks: <strong id="plate-matched">—</strong></p>
+   <p class="note" id="plate-solve-confidence">Only independently validated full-photo star positions can be saved as trusted calibration.</p>
    <p class="note">A successful ASTAP solution provides WCS coordinates; the green circles are drawn only where the separate star catalogue and actual photograph agree. They are not a claim about ASTAP's internal quad matches.</p>
   </div></details>
   <p id="plate-warning" class="note"></p>
@@ -99,7 +115,7 @@ CALIBRATION_PAGE = r"""
    <button type="button" id="plate-save">Save this calibration</button>
    <button type="button" id="plate-retry">Try another photograph</button>
   </div>
-  <p class="note">Saving stores a separate calibration record. Existing camera orientation, exposure, gain and rotation are not overwritten.</p>
+  <p class="note">Unverified or crop-only solutions cannot be saved. Saving stores a separate calibration record. Existing camera orientation, exposure, gain and rotation are not overwritten.</p>
  </div>
  {% if support.calibration %}
  <hr><h3>Last saved calibration</h3>
@@ -108,6 +124,22 @@ CALIBRATION_PAGE = r"""
  <p class="note">If you physically move or rotate the camera, solve and save again. Precise edge overlays also require lens-distortion calibration.</p>
  {% endif %}
 </section>
+<details class="panel setting-section" id="plate-lens-panel"><summary>Lens Profile &amp; Distortion Correction (optional)</summary><div class="setting-content">
+ <h3>Detected hardware</h3>
+ <p><strong>{{camera_capabilities.camera_model|upper}}</strong> · {{camera_capabilities.pi_model}}<br><span class="note">Sensor identification alone does not establish the fitted lens model. Confirm the optical assembly and capture resolution before importing a profile.</span></p>
+ <h3>Calibration sources</h3>
+ <p class="note"><strong>Automatically calibrate from stars:</strong> planned for a later stage once reliable star positions can establish distortion across the entire image. Not enabled in this foundation.</p>
+ <p class="note"><strong>Download matching lens profile:</strong> no verified compatible profile source has been approved. No automatic download will be offered.</p>
+ <h3>Import calibration profile</h3>
+ <p class="note">OpenCV Brown–Conrady JSON geometry only. Camera matrix, distortion coefficients, sensor/lens, full photograph dimensions, orientation and model are validated. Imported profiles remain <strong>unverified and preview-only</strong>.</p>
+ <form id="plate-lens-import-form" enctype="multipart/form-data"><label>Choose geometric profile JSON<input id="plate-lens-file" name="profile" type="file" accept=".json,application/json" required></label>
+ <button type="submit">Import &amp; validate profile</button></form>
+ <p id="plate-lens-message" class="note" role="status">No lens profile has been selected.</p>
+ <p class="note" id="plate-lens-details">Current geometric correction: Not calibrated.</p>
+ <button id="plate-lens-preview-button" type="button" disabled>Preview on selected original photograph</button>
+ <p class="note">A preview is a temporary derived image, never a replacement for evidence. A complete individually validated correction model is not yet available.</p>
+ <img id="plate-lens-preview-image" class="eventimg" style="max-height:450px" alt="Side-by-side original and derived geometric preview" hidden>
+</div></details>
 <style>
  .plate-review-photo-wrap{position:relative;max-width:100%;border:1px solid var(--line,#43566b);border-radius:10px;overflow:hidden;background:#081320;line-height:0;margin:12px 0}
  .plate-review-photo{width:100%;height:auto;display:block;object-fit:contain}

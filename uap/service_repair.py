@@ -30,6 +30,7 @@ ALLOWED = (
     'uap-sky-data.service', 'uap-sky-data.path', 'uap-sky-data.timer',
     'uap-plate-solving.service', 'uap-plate-solving.path',
     'uap-plate-setup.service', 'uap-plate-setup.path',
+    'uap-bulk-recordings.service', 'uap-bulk-recordings.path',
 )
 
 
@@ -103,7 +104,7 @@ def apply(items, source=SOURCE, target=TARGET, backups=BACKUPS, force=False, rea
                   'uap-cleanup.timer','uap-notifications.timer',
                   'uap-power-action.path','uap-network-worker.path',
                   'uap-network-recovery.timer','uap-software-update.path',
-                  'uap-sky-data.path','uap-sky-data.timer')
+                  'uap-sky-data.path','uap-sky-data.timer','uap-bulk-recordings.path')
         failures=[]
         for name in required:
             try:

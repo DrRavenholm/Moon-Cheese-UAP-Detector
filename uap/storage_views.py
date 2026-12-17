@@ -37,8 +37,32 @@ STORAGE_PAGE = '''<h1>Storage Management</h1>
 <label>Protection <select name="protection"><option value="all" {% if protection=='all' %}selected{% endif %}>All items</option><option value="protected" {% if protection=='protected' %}selected{% endif %}>Protected</option><option value="unprotected" {% if protection=='unprotected' %}selected{% endif %}>Eligible</option></select></label>
 <label>Sort <select name="sort">{% for s,label in [('newest','Newest first'),('oldest','Oldest first'),('largest','Largest first')] %}<option value="{{s}}" {% if sort==s %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
 {% if tab=='recordings' %}<label>Older than <select name="older">{% for s in ['0','7','30','60','90','180'] %}<option value="{{s}}" {% if older==s %}selected{% endif %}>{{'Any age' if s=='0' else s+' days'}}</option>{% endfor %}</select></label>{% endif %}
+{% if tab=='recordings' %}
+<label>From (local) <input type="datetime-local" name="date_from" value="{{date_from}}"></label>
+<label>To (local, inclusive minute) <input type="datetime-local" name="date_to" value="{{date_to}}"></label>
+{% endif %}
 <button type="submit">Apply filters</button>
 </form>
+{% if tab=='recordings' %}
+<p class="note">Date/time filters use the detector's configured time zone ({{storage_timezone}}). Ambiguous or missing times during daylight-saving changes must be adjusted before applying filters. <strong>New</strong> means unviewed, not daytime.</p>
+{% if filter_error %}<p class="error" role="alert">{{filter_error}}</p>{% endif %}
+<div class="panel" id="storage-bulk" data-csrf="{{csrf}}" style="margin:12px 0">
+ <h3>Delete recordings matching filters — all pages</h3>
+ <p class="note">Keep using the page checkboxes below for small selections. For hundreds of clips, apply your filters above first, then preview every matching recording before deletion.</p>
+ <button type="button" id="storage-bulk-preview" {% if filter_error %}disabled{% endif %}>Select all matching — every page</button>
+ <p id="storage-bulk-message" class="note" role="status"></p>
+ <div id="storage-bulk-progress" class="panel" hidden><strong>Bulk deletion progress</strong>
+  <progress id="storage-bulk-bar" max="100" value="0" style="width:100%"></progress>
+  <p id="storage-bulk-count" class="note"></p>
+ </div>
+</div>
+<dialog id="storage-bulk-confirm" class="storage-modal" aria-labelledby="storage-bulk-confirm-title">
+ <h2 id="storage-bulk-confirm-title">Confirm bulk deletion</h2><p id="storage-bulk-details"></p>
+ <p class="note">Protected or newly changed recordings will be preserved. This action cannot be undone.</p>
+ <div class="row"><button type="button" id="storage-bulk-cancel">Cancel</button>
+ <button type="button" class="danger" id="storage-bulk-accept">Permanently delete eligible recordings</button></div>
+</dialog>
+{% endif %}
 <div class="between"><p class="note">{{total}} matching · page {{page}} of {{pages}} · {{'%.1f'|format(tab_bytes/1048576)}} MB in matching files</p>
 {% if tab=='scheduled_video' %}<a class="button" href="{{url_for('jobs_list',kind='scheduled_video')}}">Open Scheduled Video</a>{% elif tab=='timelapse' %}<a class="button" href="{{url_for('jobs_list',kind='timelapse')}}">Open Time-lapse Studio</a>{% endif %}
 </div>
@@ -63,10 +87,10 @@ STORAGE_PAGE = '''<h1>Storage Management</h1>
 <p class="note" id="storage-confirm-caution">This is permanent. Protected items are checked again when you confirm.</p>
 <div class="row"><button type="button" id="storage-cancel">Cancel</button><button type="submit" class="danger" id="storage-accept">Permanently delete</button></div></dialog>
 </form>
-<div class="between">{% if page>1 %}<a class="button" href="{{url_for('storage_page',tab=tab,page=page-1,status=status,visibility=visibility,sort=sort,older=older,q=query,protection=protection)}}">← Previous</a>{% endif %}{% if page<pages %}<a class="button" href="{{url_for('storage_page',tab=tab,page=page+1,status=status,visibility=visibility,sort=sort,older=older,q=query,protection=protection)}}">Next →</a>{% endif %}</div>
+<div class="between">{% if page>1 %}<a class="button" href="{{url_for('storage_page',tab=tab,page=page-1,status=status,visibility=visibility,sort=sort,older=older,q=query,protection=protection,date_from=date_from,date_to=date_to)}}">← Previous</a>{% endif %}{% if page<pages %}<a class="button" href="{{url_for('storage_page',tab=tab,page=page+1,status=status,visibility=visibility,sort=sort,older=older,q=query,protection=protection,date_from=date_from,date_to=date_to)}}">Next →</a>{% endif %}</div>
 <p class="note">Pins and public sharing prevent deletion. Flagged, Identified and Unresolved motion events are protected; unfinished jobs are protected. The source ZIP of an eligible time-lapse may be removed separately without deleting its MP4.</p>
 {% endif %}</div>
-{% if tab!='overview' %}<script src="{{url_for('storage_js')}}" defer></script>{% endif %}'''
+{% if tab!='overview' %}<script src="{{url_for('storage_js')}}" defer></script>{% endif %}{% if tab=='recordings' %}<script src="{{url_for('storage_bulk_js')}}" defer></script>{% endif %}'''
 
 GALLERY = '''<h1>Photograph Gallery</h1>
 <form method="get" class="row photo-gallery-filters">

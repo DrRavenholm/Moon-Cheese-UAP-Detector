@@ -177,6 +177,8 @@ GUIDE.extend([
   ('Tuning storm settings', 'Under Settings → Event-storm protection you can change the monitoring window, threshold and cooldown, or disable the feature if uninterrupted event capture is more important than storage protection.'),
  ]),
  ('Storage Management', [
+  ('Recording bulk deletion', 'In Storage Management → Recordings, first apply Status, Visibility, Protection, Search, Sort, Older Than and optional detector-local From/To date-time filters. New means unviewed, not daytime. Use Select this page for visible recordings; Select all matching — every page previews ALL eligible recordings across pages, including an estimated space saving. Only one confirmation starts a background cleanup job; progress and removed/skipped/failed counts survive a refresh. Pinned, publicly shared, Flagged, Identified, Unresolved, changed or very recent recordings cannot be bulk-deleted. Deletion is permanent. Ambiguous/nonexistent DST local times must be changed; no other media tab is affected.'),
+
   ('Open Storage Management', 'Administrators can open Administration → Storage Management to see free space, used recording space and saved photograph counts.'),
   ('Delete recordings in Storage Management', 'Select eligible clips and choose Delete selected, or use the trash icon on a single row. A confirmation panel appears without jumping to the bottom of the page. Protection is rechecked at deletion time.'),
   ('Protected events', 'Pinned and publicly shared clips, plus Flagged, Identified and Unresolved statuses, cannot be bulk-deleted. Protection is rechecked immediately before deletion.'),
@@ -459,6 +461,13 @@ GUIDE.extend([
  ]),
 ])
 
+GUIDE.append(('Camera Calibration v1.0.1.9', [
+  ('Known direction', 'An optional camera-centre bearing/elevation hint or explicit zenith uses the original saved photograph time and detector location to narrow the initial ASTAP search. Full-sky fallback remains available. The prefilled top-edge bearing is not necessarily the camera-centre bearing.'),
+  ('Central crop', 'An optional, temporary centre crop can help wide-angle solves. The original full-resolution photograph is never changed; a crop-only WCS is provisional and cannot be saved as a trusted full-frame calibration.'),
+  ('Validation and field of view', 'The FOV result measures the TAN-WCS angular span of the image midlines, not merely the central degrees-per-pixel multiplied by dimensions. Original-image rotation, distortion and edge mapping still require real-photo checking. At least five independent spread catalogue/photo star matches and a valid local direction are needed before Save calibration is enabled.'),
+  ('Lens profiles', 'The optional expandable Lens Profile & Distortion Correction section lets an administrator import a camera-specific OpenCV Brown–Conrady JSON profile, validates model and dimensions, and previews a derived correction using a matching saved photo. An imported profile is UNVERIFIED, not applied to saved evidence or sky overlays. Automatic star/pattern calibration and compatible profile downloads are not yet available.'),
+ ] ))
+
 def help_html():
     """Organise Help in the same path as the real application menus.
 
@@ -480,7 +489,7 @@ def help_html():
         ('Time-lapse Studio',['Time-lapse Studio','Time-lapse Studio — corrections','Time-lapse storage planning']),
         ('Photograph Gallery',['Photograph Gallery']),
         ('Public observation pages',['Public observation pages'])]),
-      ('Sky Maps', [('Explore sky & Earth',['Sky Maps exploration']),('Data & Updates',['Sky Maps data & updates']),('Camera Calibration',['Offline plate solving'])]),
+ ('Sky Maps', [('Explore sky & Earth',['Sky Maps exploration']),('Data & Updates',['Sky Maps data & updates']),('Camera Calibration',['Offline plate solving','Camera Calibration v1.0.1.9'])]),
       ('Administration', [
         ('Camera & Detector Settings',['Camera settings','Event-storm protection','Detection zones']),
         ('Accounts and access',['Accounts and access']),

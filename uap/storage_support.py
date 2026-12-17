@@ -4,6 +4,8 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from time_display import schedule_utc
 
 from common import DATA, RECORDINGS, connection
 from storage import file_size
@@ -31,7 +33,27 @@ def job_bytes(job):
     return sizes
 
 
-def media_rows(tab,query='',status='all',visibility='all',sort='newest',older='0',protection='all'):
+def recording_utc_range(date_from='', date_to='', tzname='Europe/London'):
+    """Convert local minute endpoints into UTC, rejecting ambiguous DST times."""
+    begin = schedule_utc(date_from, tzname) if date_from else None
+    # The entered end minute is inclusive; internal filtering uses an exclusive upper bound.
+    finish = schedule_utc(date_to, tzname) + timedelta(minutes=1) if date_to else None
+    if begin and finish and begin >= finish:
+        raise ValueError('The local end time must be after the start time.')
+    return begin, finish
+
+
+def _event_utc(value):
+    try:
+        instant=datetime.fromisoformat(str(value).replace('Z','+00:00'))
+        return (instant if instant.tzinfo else instant.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+    except (ValueError, TypeError):
+        return None
+
+
+def media_rows(tab,query='',status='all',visibility='all',sort='newest',older='0',protection='all',
+               date_from='',date_to='',tzname='Europe/London'):
+
     """All filters are applied before pagination, including size sorting."""
     if tab=='photos':
         rows=[]
@@ -44,15 +66,19 @@ def media_rows(tab,query='',status='all',visibility='all',sort='newest',older='0
             rows.append(row)
     elif tab=='recordings':
         with connection() as db:
-            events=[dict(x) for x in db.execute('SELECT id,kind,status,time_utc,video,pinned,public FROM events WHERE video IS NOT NULL ORDER BY id DESC')]
-        from datetime import datetime, timedelta, timezone
-        limit=(datetime.now(timezone.utc)-timedelta(days=int(older))).isoformat(timespec='seconds') if older!='0' else None
+            events=[dict(x) for x in db.execute('SELECT id,kind,status,time_utc,video,pinned,public,note,thumbnail FROM events WHERE video IS NOT NULL ORDER BY id DESC')]
+        limit=datetime.now(timezone.utc)-timedelta(days=int(older)) if older!='0' else None
+        start_utc,end_utc=recording_utc_range(date_from,date_to,tzname)
         rows=[]
         for e in events:
             if status!='all' and e['status']!=status:continue
             if visibility!='all' and bool(e['public'])!=(visibility=='public'):continue
-            if limit and e['time_utc']>=limit:continue
-            if query.casefold() not in (e['kind']+' '+str(e['id'])).casefold():continue
+            instant=_event_utc(e['time_utc'])
+            if (limit or start_utc or end_utc) and instant is None:continue
+            if limit and instant>=limit:continue
+            if start_utc and instant<start_utc:continue
+            if end_utc and instant>=end_utc:continue
+            if query.casefold() not in (e['kind']+' '+(e['note'] or '')+' '+str(e['id'])).casefold():continue
             e.update(label=f"{e['kind']} #{e['id']}",time=e['time_utc'],
                      bytes=file_size(RECORDINGS,e['video'],'.mp4'),ident=e['id'],
                      protected=bool(e['pinned'] or e['public'] or e['status'] in ('flagged','identified','unresolved')))

@@ -12,8 +12,10 @@ const post=async(url,payload)=>{const body=new FormData();body.append('csrf',csr
 const get=async(url)=>{const r=await fetch(url,{credentials:'same-origin',cache:'no-store'});if(!(r.headers.get('content-type')||'').includes('json'))throw Error('The calibration service returned an unexpected response.');
  const v=await r.json();if(!r.ok)throw Error(v.error||'Calibration status unavailable');return v;};
 const photoUrl=t=>'/storage/photos/'+encodeURIComponent(t)+'/original';
+const pointing=$('plate-pointing');
+pointing.addEventListener('change',()=>{$('plate-pointing-coordinates').hidden=pointing.value!=='manual';});
 function choose(t){if(!/^[0-9a-f]{32}$/.test(t))return;
- token=t;job='';$('plate-result').hidden=true;$('plate-save').disabled=false;
+ token=t;job='';lensStatus();$('plate-result').hidden=true;$('plate-save').disabled=false;
  $('plate-selected-area').hidden=false;$('plate-image').src=photoUrl(t);
  $('plate-capture-status').textContent='Ready to solve the selected photograph.';
 }
@@ -116,9 +118,11 @@ function renderDiagnostics(v){
 
 $('plate-solve').addEventListener('click',async()=>{const b=$('plate-solve');b.disabled=true;$('plate-result').hidden=true;$('plate-error').textContent='';$('plate-diagnostics').hidden=true;$('plate-job-status').textContent='Preparing ASTAP…';
  try{if(!token)throw Error('Select a saved photograph or take a new one first.');
-  const queued=await post('/sky-maps/calibration/solve',{token,field_height:$('plate-fov').value,auto_retry:$('plate-auto-retry').checked?'yes':'no'});job=queued.job;
+  const queued=await post('/sky-maps/calibration/solve',{token,field_height:$('plate-fov').value,auto_retry:$('plate-auto-retry').checked?'yes':'no',
+   pointing:pointing.value,bearing:$('plate-bearing-hint').value,elevation:$('plate-elevation-hint').value,
+   central_crop:$('plate-central-crop').checked?'yes':'no'});job=queued.job;
   msg('ASTAP is comparing star patterns with the offline index…');
-  for(let n=0;n<240;n++){
+  for(let n=0;n<360;n++){
    await new Promise(res=>setTimeout(res,1500));const v=await get('/sky-maps/calibration/status/'+job);
    renderDiagnostics(v);
    if(v.state==='error')throw Error(v.message||'Plate solving failed');
@@ -133,7 +137,12 @@ $('plate-solve').addEventListener('click',async()=>{const b=$('plate-solve');b.d
     $('plate-marker-status').textContent=(overlay.length?`${overlay.length} independently cross-checked star positions. `:'No star circles available. ')+(v.overlay?.note||'No catalogue/photo cross-check available.');
     $('plate-matched').textContent=overlay.length.toString();$('plate-warning').textContent=v.warning||'';
     $('plate-review-photo').src=photoUrl(token);
-    $('plate-result').hidden=false;$('plate-save').disabled=false;
+    $('plate-result').hidden=false;
+    $('plate-save').disabled=!v.verified;
+    $('plate-save').textContent=v.verified?'Save this calibration':'Save unavailable — verification required';
+    $('plate-solve-confidence').textContent=v.verified?
+      'Independent full-image cross-check passed. Verify image orientation before saving.':
+      'Unverified or crop-only solution: full-image star matches and a valid centre direction are required before saving.';
     renderOverlay();msg('ASTAP identified the sky position. Inspect the photo overlay before saving.');return;
    }msg(v.message||'Plate solver is running…');
   }
@@ -144,4 +153,29 @@ $('plate-save').addEventListener('click',async()=>{try{if(!job)throw Error('Run 
  msg('Calibration saved. Your existing camera controls have not changed. The approximate camera footprint is now available on Sky Maps.');
  $('plate-save').disabled=true;
  }catch(e){$('plate-error').textContent=e.message;}});
+
+// Lens profiles remain OPTIONAL and not applied to saved recordings or live predictions.
+async function lensStatus(){try{const state=await get('/sky-maps/calibration/lens/status');
+ $('plate-lens-preview-button').disabled=!state.available||!token;
+ $('plate-lens-details').textContent=state.available?`${state.sensor} · ${state.lens} · ${state.resolution} · rotation ${state.rotation}° · ${state.scope}. Stored for preview only, not validated for overlay use.`:'Current geometric correction: Not calibrated.';
+}catch(e){$('plate-lens-message').textContent='Lens profile status could not be read.';}}
+$('plate-lens-import-form').addEventListener('submit',async(event)=>{event.preventDefault();
+ const button=event.target.querySelector('button');button.disabled=true;
+ try{const file=$('plate-lens-file').files[0];if(!file||file.size>65536)throw Error('Select a valid JSON profile no larger than 64 KB.');
+  const body=new FormData();body.append('csrf',csrf);body.append('profile',file);
+  const r=await fetch('/sky-maps/calibration/lens/import',{method:'POST',credentials:'same-origin',body});
+  const data=await r.json();if(!r.ok)throw Error(data.error||'Profile import failed.');
+  $('plate-lens-message').textContent='Profile imported and checked. It is unverified and will only be used for the derived preview.';
+  await lensStatus();
+ }catch(e){$('plate-lens-message').textContent=e.message;}finally{button.disabled=false;}});
+$('plate-lens-preview-button').addEventListener('click',async()=>{
+ try{if(!token)throw Error('Select a saved photograph first.');
+  const path='/sky-maps/calibration/lens/preview/'+encodeURIComponent(token);
+  const response=await fetch(path,{credentials:'same-origin',cache:'no-store'});
+  if(!response.ok){const data=await response.json();throw Error(data.error||'Preview failed.');}
+  const blob=await response.blob();if($('plate-lens-preview-image').dataset.blob)URL.revokeObjectURL($('plate-lens-preview-image').dataset.blob);
+  const url=URL.createObjectURL(blob);$('plate-lens-preview-image').dataset.blob=url;
+  $('plate-lens-preview-image').src=url;$('plate-lens-preview-image').hidden=false;
+ }catch(e){$('plate-lens-message').textContent=e.message;}});
+lensStatus();
 })();

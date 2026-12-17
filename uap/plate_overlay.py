@@ -75,37 +75,65 @@ def crosscheck(source, wcs, max_markers=80):
             detections.append((float(x)/scale,float(y)/scale,area))
         if not detections:
             return {'markers':[],'north':celestial_north(wcs),'note':'No compact star-like sources were detected in this photograph; overlay markers are withheld.'}
-        # Prefer identifiable bright catalogue stars; lock each detected source
-        # to a single reference prediction. No marker when only WCS exists.
-        used=set();matched=[]
-        tolerance=min(22.,max(5.,float(width)*.0035))
-        for row in stars:
-            if len(row)<3 or float(row[2])>5.8:continue
-            xy=project_star(row[0],row[1],wcs)
-            if not xy:continue
-            x,y=xy
-            if not (width*.12<=x<=width*.88 and height*.12<=y<=height*.88):continue
-            nearest=None;closest=tolerance*tolerance
-            for j,(sx,sy,area) in enumerate(detections):
-                if j in used:continue
-                ds=(x-sx)**2+(y-sy)**2
-                if ds<closest:
-                    closest=ds;nearest=j
-            if nearest is None:continue
-            used.add(nearest)
-            sx,sy,_=detections[nearest]
-            name=str(row[3])[:35] if len(row)>3 else ''
-            matched.append({'x':round(sx/width*100,3),'y':round(sy/height*100,3),
-                            'mag':float(row[2]),'name':name,'residual_px':round(math.sqrt(closest),2)})
-            if len(matched)>=max_markers:break
-        # A single accidental coincidence must never be represented as a solved
-        # overlay. The ASTAP WCS remains separately visible even without markers.
-        if len(matched)<3:
-            matched=[]
-            note='Too few independent catalogue/photo matches for a trustworthy marker overlay. Sky coordinates were solved, but star circles are withheld.'
+        # Evaluate both possible ASTAP image-Y conventions against ACTUAL compact
+        # sources. Do not infer a flip solely from image rotation or camera setting.
+        # A wrong orientation must never produce a decorative marker overlay.
+        def pairs(invert_y):
+            proposed=[];used=set()
+            tolerance=min(20.,max(6.,float(width)*.004))
+            for row in stars:
+                if len(row)<3 or float(row[2])>6.3:continue
+                xy=project_star(row[0],row[1],wcs)
+                if not xy:continue
+                x,y=xy
+                if invert_y:y=height-1-y
+                if not (width*.10<=x<=width*.90 and height*.10<=y<=height*.90):continue
+                nearest=None;closest=tolerance*tolerance
+                for j,(sx,sy,area) in enumerate(detections):
+                    if j in used:continue
+                    ds=(x-sx)**2+(y-sy)**2
+                    if ds<closest:closest=ds;nearest=j
+                if nearest is None:continue
+                used.add(nearest)
+                sx,sy,_=detections[nearest]
+                name=str(row[3])[:35] if len(row)>3 else ''
+                proposed.append({'x':round(sx/width*100,3),'y':round(sy/height*100,3),
+                                 'mag':float(row[2]),'name':name,'residual_px':round(math.sqrt(closest),2)})
+                if len(proposed)>=max_markers:break
+            # Verify independent matches are spread through both image axes:
+            # a string of noise or unrelated point sources is not enough.
+            if len(proposed)>=5:
+                spanx=max(r['x'] for r in proposed)-min(r['x'] for r in proposed)
+                spany=max(r['y'] for r in proposed)-min(r['y'] for r in proposed)
+                if spanx<12 or spany<9:proposed=[]
+            return proposed
+
+        normal=pairs(False)
+        inverted=pairs(True)
+        flipped=False
+        ambiguous=False
+        if len(inverted)>=5 and (len(inverted)>=len(normal)+3):
+            matched=inverted;flipped=True
+        elif len(normal)>=5 and (len(normal)>=len(inverted)+3 or len(inverted)<5):
+            matched=normal
+        elif len(normal)>=5 and len(inverted)>=5:
+            matched=[];ambiguous=True
         else:
-            note='Circles mark independent catalogue-to-photograph cross-checks, not ASTAP internal quad matches. Edge distortion is not calibrated.'
-        return {'markers':matched,'north':celestial_north(wcs),'note':note}
+            matched=[]
+        if len(matched)<5:
+            matched=[]
+            note=('The reference catalogue/photo alignment is ambiguous between image orientations; no markers are trusted.'
+                  if ambiguous else
+                  'Too few independent reference/photo star matches for trustworthy calibration. Green circles are withheld.')
+        else:
+            note='Circles mark independent catalogue/photo-star cross-checks. Wide-lens edge distortion still needs measurement.'
+        correct_wcs=dict(wcs)
+        if flipped:
+            from plate_geometry import flip_y_wcs
+            correct_wcs=flip_y_wcs(wcs,height)
+        return {'markers':matched,'north':celestial_north(correct_wcs),'note':note,
+                'image_y_flipped':flipped,'detected_features':len(detections),
+                'reference_matches':len(matched)}
     except Exception:
         # Overlay failure must never invalidate an otherwise legitimate solve.
         return {'markers':[],'north':celestial_north(wcs),'note':'Star marker cross-check unavailable. The valid ASTAP centre solution can still be reviewed.'}
