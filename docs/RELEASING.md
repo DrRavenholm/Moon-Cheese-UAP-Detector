@@ -24,40 +24,30 @@ For each authorised version, build **one versioned complete `.tar.gz`** from one
 
 To publish, extract **that exact release archive** on the PC. In the GitHub **Code** tab, upload the *contents* of the extracted version directory, preserving relative paths, in batches of at most 100 files; `uap/` can be one batch and the other top-level files/folders another. Commit the complete source **before** creating the version tag, and verify that the tag matches that commit. Then upload **only** the versioned `.tar.gz` and the external `SHA256SUMS` to GitHub Releases. Never upload the `.tar.gz` into the Code tab, the internal checksum as an additional Release asset, or unrelated development reports, test folders, `UPLOAD_INSTRUCTIONS.txt`, credentials or local deployment data.
 
-## GitHub Release format
+## GitHub Release format and verification
 
-For test release `v0.9.9.5.3`:
+For any **authorised stable version** (for example `v1.0.1.8`):
 
-- Tag: `v0.9.9.5.3` (pointing to the **corresponding source commit**, not merely an old starter commit).
-- Release checkbox: **Set as a pre-release**.
-- Uploaded Assets: `moon-cheese-uap-detector-v0.9.9.5.3.tar.gz` and `SHA256SUMS` only.
+1. Extract the complete source-and-installer archive and upload its contents to the repository **Code** tab in batches (no more than 100 files per batch), preserving directories. Commit the complete source first.
+2. Draft a GitHub Release. Create the version tag from the **updated source commit** and select an ordinary stable release; use the prerelease checkbox only for explicitly authorised prereleases.
+3. Upload **only** the matching `moon-cheese-uap-detector-vX.Y.Z.tar.gz` and external `SHA256SUMS` to release assets. Do not upload standalone source ZIPs or tests.
+4. Test an update and same-version repair on a controlled Pi before announcing hardware acceptance; verify administrator authentication, camera/recording continuity, and preservation of configuration, user accounts, photographs and data.
 
-For **the next** stable `v1.0.1.1`:
+The normal stable installer is:
 
-- Tag: `v1.0.1.1` pointing to the approved corresponding source commit.
-- Publish as **stable** when the matching code and checksum assets are ready so anonymous normal-channel installation and Repair can be tested; do not publicly announce final acceptance before those real tests pass.
-- Uploaded Assets: `moon-cheese-uap-detector-v1.0.1.1.tar.gz` and matching `SHA256SUMS` only.
+```bash
+curl -fsSL https://raw.githubusercontent.com/DrRavenholm/Moon-Cheese-UAP-Detector/main/moon-cheese-install.sh | sudo bash
+```
 
-The versioned archive is the **complete installation package**, not GitHub's automatically generated Source code archive. The actual distribution package includes an internal `SHA256SUMS` and all necessary install/runtime files. Keep developer test reports outside public release assets.
+Retrieve the **original** generated credentials with `sudo uapctl credentials`; this cannot recover a later password change.
 
 ## Release acceptance steps
 
-1. Confirm the version is authorised and the application archive was produced from the corresponding approved source.
-2. Verify the external `SHA256SUMS` and the internal package checksums, archive safety, installation scripts and release notes.
-3. Verify the repo's tag points to the correct complete source commit, under GPLv3 with third-party attributions and no secrets.
-4. The public prerelease v0.9.9.5.3 anonymous installer has already passed. For v1.0.1.1, create its tag from the updated corresponding source and publish a **stable** release so the actual `latest` command can be tested.
-5. Test v1.0.1.1 on a clean SD card with the **normal stable** command:
-
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/DrRavenholm/Moon-Cheese-UAP-Detector/main/moon-cheese-install.sh | sudo bash
-   ```
-
-6. Verify dashboard, camera, login, recording, password-protected update/repair, preservation of data and installer summary as appropriate to fresh/upgrade tests.
-7. Also test **Repair current version** on v1.0.1.1 with a deliberately incorrect password (must be refused) and the signed-in administrator's correct password (must complete). Confirm existing user data survives upgrade/repair. The same stable installation command is:
-
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/DrRavenholm/Moon-Cheese-UAP-Detector/main/moon-cheese-install.sh | sudo bash
-   ```
+1. Confirm the release version and feature scope were explicitly authorised.
+2. Check internal/external SHA256 checksums, installation-script validation and safe archive extraction.
+3. Confirm that the published source commit and tag correspond to the exact installer archive, under GPLv3 with appropriate third-party notices and no credentials.
+4. Perform Raspberry Pi acceptance checks for the features changed in that version. Label offline-only checks accurately; simulated ASTAP or camera responses are **not** hardware proof.
+5. Confirm that stable and Repair channels preserve recordings, databases, users, passwords, installed astronomical data and configured network services.
 
 ## Integrity and security
 

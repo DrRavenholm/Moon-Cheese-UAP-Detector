@@ -1,6 +1,6 @@
-# Moon Cheese UAP Detector v1.0.1.7
+# Moon Cheese UAP Detector v1.0.1.8
 
-**Current complete installation, upgrade and repair package (v1.0.1.7).**
+**Current complete installation, upgrade and repair package (v1.0.1.8).**
 Official GitHub: https://github.com/DrRavenholm/Moon-Cheese-UAP-Detector  
 Licence: GNU General Public License v3.0 (`LICENSE`)
 

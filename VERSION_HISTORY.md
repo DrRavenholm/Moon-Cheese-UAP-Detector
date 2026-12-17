@@ -1,3 +1,14 @@
+## v1.0.1.8 — Plate Solving Diagnostics and Controlled Wide-Field Retries
+**Date:** 17 December 2026
+
+- Improved **Sky Maps → Camera Calibration** after Raspberry Pi testing showed that ASTAP could not identify star patterns in saved NoIR photographs. This is a reliability and diagnostics update, **not** a claim that any particular image is now guaranteed to solve.
+- Added an independent, bounded image-quality assessment showing the dimensions, average brightness and an estimate of compact bright image features (not verified catalogue stars). ASTAP's own detected-star count and median HFD are displayed when supported by the installed solver.
+- Preserves and tries the untouched original photograph first. Optional automatic retries use a temporary background-corrected PNG and nearby vertical-FOV estimates (±15%), without overwriting the source image, camera profiles or saved calibration.
+- Records separate results for each attempt: preparation method, attempted field of view, returned ASTAP error/warning where provided, exit code classification and elapsed time. Work remains in the camera-independent offline solver worker. The last failed report can be reopened after refreshing the page; reports are retained locally for up to seven days / 100 jobs.
+- Fixed the review status remaining on “ASTAP is matching stars offline” after an error, and increased the frontend waiting window to cover the bounded retry schedule. Calibration can only be saved from a genuine successful ASTAP result with valid WCS coordinates; synthetic attempts and local image-quality heuristics never produce a saved calibration.
+- Used the two supplied 2048×1152 test photographs for preprocessing and bounded-code-path tests; **the actual ASTAP executable and W08 solving on Raspberry Pi require acceptance testing**. Original file metadata in the converted test images does not establish a real camera orientation.
+- Preserved detector algorithms, scheduled recording, accounts, networking, cached sky catalogues, existing calibrated results, and original photographs. The optional ASTAP and W08 data still stay outside the release archive.
+
 ## v1.0.1.7 — W08 Reliability & Visual Camera Calibration
 **Date:** 19 November 2026
 

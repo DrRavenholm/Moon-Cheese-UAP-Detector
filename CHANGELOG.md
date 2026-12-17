@@ -1,3 +1,10 @@
+## v1.0.1.8 — Plate Solving Diagnostics and Wide-Field Retry (17 December 2026)
+
+- Show meaningful ASTAP failure and star-analysis diagnostics, retained privately for seven days, instead of leaving a stale progress message.
+- Try the untouched photo first, then optionally a temporary background-flattened copy and nearby FOV hints, with bounded execution and no changes to camera profiles or original files.
+- Add administrator-visible per-attempt status, a disable-retries option, and a last-failed-report display after a page refresh.
+- Update calibration Help and tests using two supplied night-sky photographs. Real successful ASTAP/W08 solving on the Pi remains unverified and is required for calibration acceptance.
+
 ## v1.0.1.7 — Plate-solving reliability and visual review (19 November 2026)
 
 - Fixed ASTAP W08 official ZIP layout and added validated manual ZIP upload.
