@@ -13,9 +13,53 @@ const get=async(url)=>{const r=await fetch(url,{credentials:'same-origin',cache:
  const v=await r.json();if(!r.ok)throw Error(v.error||'Calibration status unavailable');return v;};
 const photoUrl=t=>'/storage/photos/'+encodeURIComponent(t)+'/original';
 const pointing=$('plate-pointing');
-pointing.addEventListener('change',()=>{$('plate-pointing-coordinates').hidden=pointing.value!=='manual';});
+function updatePointing(){const manual=pointing.value==='manual';
+ $('plate-pointing-coordinates').hidden=!manual;
+ $('plate-pointing-coordinates').style.display=manual?'flex':'none';
+ $('plate-pointing-note').textContent=pointing.value==='zenith'?
+ 'Zenith means 90° elevation, directly overhead. No bearing or elevation measurement is needed.':
+ 'Manual bearing and elevation are optional estimates of the optical centre, not of the image top edge.';
+}
+pointing.addEventListener('change',updatePointing);updatePointing();
+let savedZones=[];
+const preview=$('plate-zone-preview'),mask=$('plate-use-red-zones'),zoneControls=$('plate-zone-controls');
+function drawZonePreview(){preview.replaceChildren();const show=mask.checked&&savedZones.length>0;
+ preview.hidden=!show;zoneControls.hidden=!show;
+ if(!show)return;
+ const rotate=$('plate-mask-rotation').value==='180';
+ for(const zone of savedZones){
+  const poly=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  poly.setAttribute('points',zone.points.map(([x,y])=>`${(rotate?1-x:x)*1000},${(rotate?1-y:y)*1000}`).join(' '));
+  poly.setAttribute('fill','rgba(255,58,58,.24)');poly.setAttribute('stroke','#ff5555');
+  poly.setAttribute('stroke-width','3');preview.append(poly);
+ }
+ $('plate-zone-count').textContent=`${savedZones.length} existing red exclusion zone(s). Ensure every red shape aligns with the foreground in THIS photograph.`;
+}
+mask.addEventListener('change',()=>{$('plate-zone-confirm').checked=false;drawZonePreview();});
+$('plate-mask-rotation').addEventListener('change',()=>{$('plate-zone-confirm').checked=false;drawZonePreview();});
+async function loadZones(){try{const data=await get('/settings/detection-zones');
+ savedZones=Array.isArray(data.zones)?data.zones.filter(z=>z.type==='exclude'&&Array.isArray(z.points)):[];
+ if(!savedZones.length){mask.checked=false;mask.disabled=true;
+  $('plate-zone-count').textContent='No red zones are saved. Create them in Detection Zones first.';
+ }
+ drawZonePreview();
+ }catch(e){mask.checked=false;mask.disabled=true;$('plate-zone-count').textContent='Red zones unavailable.';}}
+loadZones();
+async function loadPhotoInfo(t){
+ $('plate-time-local').textContent='Loading…';$('plate-time-utc').textContent='Loading…';
+ try{const p=await get('/sky-maps/calibration/photo/'+encodeURIComponent(t));if(t!==token)return;
+  $('plate-time-local').textContent=`${p.local_time.replace('T',' ')} (${p.local_timezone})`;
+  $('plate-time-utc').textContent=p.capture_utc.replace('T',' ');
+  $('plate-time-provenance').textContent=`Time source: ${p.timestamp_source.replaceAll('_',' ')} · ${p.timestamp_confidence}. ${p.timestamp_note}`;
+  $('plate-time-override').value=p.capture_utc.slice(0,19);
+  $('plate-time-correct').checked=false;
+  if(p.timestamp_source==='file_mtime')$('plate-time-provenance').textContent+=' IMPORTANT: a file modification time is not trustworthy for precise astronomical calibration. Confirm the original UTC capture time before attempting trusted saving.';
+ }catch(e){if(t!==token)return;
+  $('plate-time-local').textContent='Unavailable';$('plate-time-utc').textContent='Unavailable';
+  $('plate-time-provenance').textContent='Photograph time metadata could not be read. '+e.message;
+ }}
 function choose(t){if(!/^[0-9a-f]{32}$/.test(t))return;
- token=t;job='';lensStatus();$('plate-result').hidden=true;$('plate-save').disabled=false;
+ token=t;job='';lensStatus();loadPhotoInfo(t);$('plate-result').hidden=true;$('plate-save').disabled=false;
  $('plate-selected-area').hidden=false;$('plate-image').src=photoUrl(t);
  $('plate-capture-status').textContent='Ready to solve the selected photograph.';
 }
@@ -101,6 +145,9 @@ function renderDiagnostics(v){
  if(Number.isFinite(Number(image.star_like_features)))pieces.push(`${image.star_like_features} estimated compact bright features (not confirmed stars)`);
  if(Number.isFinite(Number(diagnostics.astap_detected_stars)))pieces.push(`ASTAP detected: ${diagnostics.astap_detected_stars} usable stars`);
  if(Number.isFinite(Number(diagnostics.astap_median_hfd)))pieces.push(`ASTAP median HFD: ${diagnostics.astap_median_hfd}`);
+ if(diagnostics.photo_timestamp_source)pieces.push(`Time: ${diagnostics.photo_timestamp_source.replaceAll('_',' ')} (${diagnostics.photo_timestamp_confidence})`);
+ if(diagnostics.used_red_zones)pieces.push(`${diagnostics.red_zone_count} red zone(s) masked on temporary copies`);
+ if(diagnostics.astap_median_hfd>=8)pieces.push('Broad light sources (HFD ≥ 8); focus/trailing/noise possible, not confirmed');
  if(diagnostics.requested_fov_deg)pieces.push(`Initial FOV estimate: ${diagnostics.requested_fov_deg}°`);
  $('plate-diag-intro').textContent=pieces.join(' · ')||'ASTAP is preparing the photograph.';
  const list=$('plate-diag-attempts');list.replaceChildren();
@@ -120,7 +167,12 @@ $('plate-solve').addEventListener('click',async()=>{const b=$('plate-solve');b.d
  try{if(!token)throw Error('Select a saved photograph or take a new one first.');
   const queued=await post('/sky-maps/calibration/solve',{token,field_height:$('plate-fov').value,auto_retry:$('plate-auto-retry').checked?'yes':'no',
    pointing:pointing.value,bearing:$('plate-bearing-hint').value,elevation:$('plate-elevation-hint').value,
-   central_crop:$('plate-central-crop').checked?'yes':'no'});job=queued.job;
+   central_crop:$('plate-central-crop').checked?'yes':'no',
+   time_override:$('plate-time-correct').checked?$('plate-time-override').value+'Z':'',
+   time_confirmed:$('plate-time-correct').checked?'yes':'no',
+   use_red_zones:mask.checked?'yes':'no',
+   zones_confirmed:$('plate-zone-confirm').checked?'yes':'no',
+   zones_rotated:$('plate-mask-rotation').value==='180'?'yes':'no'});job=queued.job;
   msg('ASTAP is comparing star patterns with the offline index…');
   for(let n=0;n<360;n++){
    await new Promise(res=>setTimeout(res,1500));const v=await get('/sky-maps/calibration/status/'+job);
@@ -136,13 +188,16 @@ $('plate-solve').addEventListener('click',async()=>{const b=$('plate-solve');b.d
     north=v.overlay?.north||null;
     $('plate-marker-status').textContent=(overlay.length?`${overlay.length} independently cross-checked star positions. `:'No star circles available. ')+(v.overlay?.note||'No catalogue/photo cross-check available.');
     $('plate-matched').textContent=overlay.length.toString();$('plate-warning').textContent=v.warning||'';
+    if(v.photo_time){$('plate-time-utc').textContent=v.photo_time.capture_utc.replace('T',' ');
+      $('plate-time-local').textContent=`${v.photo_time.local_time.replace('T',' ')} (${v.photo_time.local_timezone})`;
+      $('plate-time-provenance').textContent=`Time used by solver: ${v.photo_time.timestamp_source.replaceAll('_',' ')} · ${v.photo_time.timestamp_note}`;}
     $('plate-review-photo').src=photoUrl(token);
     $('plate-result').hidden=false;
     $('plate-save').disabled=!v.verified;
     $('plate-save').textContent=v.verified?'Save this calibration':'Save unavailable — verification required';
     $('plate-solve-confidence').textContent=v.verified?
-      'Independent full-image cross-check passed. Verify image orientation before saving.':
-      'Unverified or crop-only solution: full-image star matches and a valid centre direction are required before saving.';
+      'Conservative full-image star-pattern, orientation and false-match checks passed. Review the photograph before saving.':
+      'Unverified or crop-only solution: robust star alignment, unambiguous orientation, timestamp and local direction are required before saving.';
     renderOverlay();msg('ASTAP identified the sky position. Inspect the photo overlay before saving.');return;
    }msg(v.message||'Plate solver is running…');
   }
