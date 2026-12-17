@@ -48,13 +48,21 @@ CALIBRATION_PAGE = r"""
  <div id="plate-selected-area" hidden>
   <h3>Selected photograph</h3><img id="plate-image" class="eventimg" alt="Saved star photograph selected for offline calibration" style="max-height:520px">
   <label>Approximate vertical field of view in degrees <input type="number" id="plate-fov" min="20" max="85" step="1" value="67"></label>
-  <p class="note">Camera Module 3 Wide: start around 67° vertically. ASTAP needs an approximate scale, not a precise preset.</p>
+  <p class="note">Camera Module 3 Wide: start around 67° vertically. This is an estimate; Moon Cheese can try a small range around it without changing the saved camera settings.</p>
+  <label class="checkline"><input type="checkbox" id="plate-auto-retry" checked> Automatically try a background-corrected copy and nearby field-of-view estimates if the first solve fails</label>
+  <p class="note">Retries are limited and use temporary copies only. The original photograph is not changed. A very wide image may take several minutes on a Raspberry Pi.</p>
   <button type="button" id="plate-solve" {% if not support.solver_installed or not support.index_installed %}disabled{% endif %}>Calibrate from these stars</button>
  </div>
  <p id="plate-error" class="error" role="alert"></p>
 </section>
 <section class="panel"><h2>3. Review plate-solving result</h2>
  <p id="plate-job-status" role="status" class="note">No plate solution requested yet.</p>
+ <details id="plate-diagnostics" class="setting-section panel" hidden><summary>Plate-solving diagnostics and attempted settings</summary><div class="setting-content">
+  <p class="note" id="plate-diag-intro">Diagnostics will appear during and after a solve.</p>
+  <div class="grid" id="plate-diag-metrics"></div>
+  <ol id="plate-diag-attempts" class="plate-attempts"></ol>
+  <p class="note">Image features are estimates, not identified catalogue stars. Failed-solve reports are kept for seven days (up to 100 recent jobs) so you can review them after closing the page. A failed solve is never saved as a calibration. Administrator-only.</p>
+ </div></details>
  <div id="plate-result" hidden>
   <div class="plate-review-photo-wrap" id="plate-review-wrap">
    <img id="plate-review-photo" alt="Original full-resolution calibration photograph" class="plate-review-photo">
@@ -109,6 +117,9 @@ CALIBRATION_PAGE = r"""
  .plate-centre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:32px;color:#6de9fa;text-shadow:0 1px 4px #081320;line-height:1;pointer-events:none}
  .plate-north{position:absolute;top:14px;right:14px;background:rgba(5,17,29,.83);border-radius:6px;padding:6px;color:#8bf3ff;font-size:17px;line-height:1.4;pointer-events:none}
  .plate-result-grid{margin:12px 0}
+ .plate-attempts{padding-left:22px}
+ .plate-attempts li{margin:9px 0;padding:4px 0}
+ .plate-attempt-reason{color:var(--muted,#b9c4cc);font-size:.9em}
 </style>
 <script src="{{url_for('plate_calibration_js')}}" defer></script>
 """

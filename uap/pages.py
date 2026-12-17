@@ -16,6 +16,15 @@ HELP += """<section class='panel' id='sky-lights'><h2>11. Moving sky lights</h2>
 
 # Changelog is bundled with each release; all sites see the same entries.
 RELEASES = [
+  {'version':'1.0.1.8','title':'Plate Solving Diagnostics and Wide-Field Retries','date':'17 Dec 2026',
+   'summary':'Explain why an offline ASTAP solve fails and try a bounded, evidence-preserving sequence before giving up.',
+   'changes':[
+     'Display per-attempt plate-solving diagnostics: image-quality estimates, ASTAP star counts where available, return-code explanations, tried field-of-view values and elapsed durations.',
+     'Try the untouched original photo before optional temporary sky-gradient correction and nearby 15 percent FOV changes; the camera configuration, saved photo and calibration record are not altered.',
+     'Keep failed-solve diagnostics for seven days / 100 jobs and let an administrator reopen the most recent failure after refreshing the page.',
+     'Correct the progress panel after a failed solve. Only ASTAP-valid WCS results can be saved or displayed as successful calibration.',
+     'Preserve every working detector, Photography, network, Sky Maps and recording feature. Actual solving accuracy remains subject to Raspberry Pi acceptance tests.'
+   ]},
   {'version':'1.0.1.7','title':'Plate Solver Reliability and Visual Calibration Review','date':'19 Nov 2026',
    'summary':'Correct W08 archive handling, enable verified offline upload and visual camera calibration review, and simplify detector analysis resolution selection.',
    'changes':[

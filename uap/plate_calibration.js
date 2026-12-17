@@ -4,7 +4,7 @@
 const root=document.getElementById('plate-calibration');if(!root)return;
 const $=id=>document.getElementById(id),csrf=root.dataset.csrf;
 let token='',job='',overlay=[],north=null,originalHold=80;
-const msg=(s,error=false)=>{$('plate-error').textContent=error?s:'';if(!error)$('plate-job-status').textContent=s;};
+const msg=(s,error=false)=>{$('plate-error').textContent=error?s:'';$('plate-job-status').textContent=error?'Plate solving failed — review the diagnostic details below.':s;};
 const post=async(url,payload)=>{const body=new FormData();body.append('csrf',csrf);Object.entries(payload).forEach(([k,v])=>body.append(k,v));
  const response=await fetch(url,{method:'POST',body,credentials:'same-origin'});
  if(!(response.headers.get('content-type')||'').toLowerCase().includes('json'))throw Error('The calibration server returned an unexpected response; check Moon Cheese service logs.');
@@ -30,6 +30,18 @@ async function refreshSupport(){try{const status=await get('/sky-maps/calibratio
  lastReady=ready?'ready':'missing';
  }catch(e){/* Keep last state during temporary worker downtime. */}}
 setInterval(refreshSupport,5000);
+async function restoreLatestDiagnostics(){
+ try{
+  const previous=await get('/sky-maps/calibration/last-result');
+  if(previous&&previous.state==='error'&&!job){
+   renderDiagnostics(previous);
+   $('plate-job-status').textContent='Previous solve failed · '+(previous.reported_utc||'')+'. The diagnostic attempts are retained below.';
+   $('plate-error').textContent=previous.message||'';
+  }
+ }catch(e){/* An old result is optional. */}
+}
+restoreLatestDiagnostics();
+
 
 $('plate-capture').addEventListener('click',async()=>{const b=$('plate-capture');b.disabled=true;$('plate-error').textContent='';
  try{const exposure=Number($('plate-exposure').value),gain=Number($('plate-gain').value);
@@ -76,12 +88,39 @@ $('plate-original').addEventListener('click',()=>{const slider=$('plate-overlay-
  renderOverlay();});
 $('plate-retry').addEventListener('click',()=>{$('plate-result').hidden=true;job='';$('plate-job-status').textContent='Choose a different photograph above, then solve again.'; $('plate-selected-area').scrollIntoView({behavior:'smooth',block:'start'});});
 
-$('plate-solve').addEventListener('click',async()=>{const b=$('plate-solve');b.disabled=true;$('plate-result').hidden=true;$('plate-error').textContent='';
+function renderDiagnostics(v){
+ const diagnostics=v&&v.diagnostics||{},attempts=Array.isArray(v&&v.attempts)?v.attempts:[];
+ const box=$('plate-diagnostics');if(!box)return;
+ box.hidden=Object.keys(diagnostics).length===0&&attempts.length===0;
+ if(box.hidden)return;
+ const image=diagnostics.image||{};
+ const pieces=[];
+ if(image.width&&image.height)pieces.push(`Photograph: ${image.width} × ${image.height}`);
+ if(Number.isFinite(Number(image.star_like_features)))pieces.push(`${image.star_like_features} estimated compact bright features (not confirmed stars)`);
+ if(Number.isFinite(Number(diagnostics.astap_detected_stars)))pieces.push(`ASTAP detected: ${diagnostics.astap_detected_stars} usable stars`);
+ if(Number.isFinite(Number(diagnostics.astap_median_hfd)))pieces.push(`ASTAP median HFD: ${diagnostics.astap_median_hfd}`);
+ if(diagnostics.requested_fov_deg)pieces.push(`Initial FOV estimate: ${diagnostics.requested_fov_deg}°`);
+ $('plate-diag-intro').textContent=pieces.join(' · ')||'ASTAP is preparing the photograph.';
+ const list=$('plate-diag-attempts');list.replaceChildren();
+ for(const attempt of attempts){
+  const item=document.createElement('li');
+  const header=document.createElement('strong');header.textContent=`${attempt.method||'Attempt'} · ${attempt.fov_deg||'?'}° · ${attempt.state||'running'}`;
+  item.append(header);
+  const reason=document.createElement('div');reason.className='plate-attempt-reason';
+  const seconds=Number.isFinite(Number(attempt.elapsed_seconds))?` · ${attempt.elapsed_seconds} seconds`:'';
+  reason.textContent=(attempt.reason||'')+seconds;
+  item.append(reason);list.append(item);
+ }
+ if(v.state==='error')box.open=true;
+}
+
+$('plate-solve').addEventListener('click',async()=>{const b=$('plate-solve');b.disabled=true;$('plate-result').hidden=true;$('plate-error').textContent='';$('plate-diagnostics').hidden=true;$('plate-job-status').textContent='Preparing ASTAP…';
  try{if(!token)throw Error('Select a saved photograph or take a new one first.');
-  const queued=await post('/sky-maps/calibration/solve',{token,field_height:$('plate-fov').value});job=queued.job;
+  const queued=await post('/sky-maps/calibration/solve',{token,field_height:$('plate-fov').value,auto_retry:$('plate-auto-retry').checked?'yes':'no'});job=queued.job;
   msg('ASTAP is comparing star patterns with the offline index…');
-  for(let n=0;n<130;n++){
+  for(let n=0;n<240;n++){
    await new Promise(res=>setTimeout(res,1500));const v=await get('/sky-maps/calibration/status/'+job);
+   renderDiagnostics(v);
    if(v.state==='error')throw Error(v.message||'Plate solving failed');
    if(v.state==='solved'){
     const degrees=value=>value==null?'Unavailable':`${Number(value).toFixed(2)}°`;
@@ -99,7 +138,7 @@ $('plate-solve').addEventListener('click',async()=>{const b=$('plate-solve');b.d
    }msg(v.message||'Plate solver is running…');
   }
   throw Error('The solver did not return a result. Check calibration worker status.');
- }catch(e){$('plate-error').textContent=e.message;}finally{b.disabled=false;}});
+ }catch(e){msg(e.message,true);}finally{b.disabled=false;}});
 $('plate-save').addEventListener('click',async()=>{try{if(!job)throw Error('Run a successful plate solve first.');
  await post('/sky-maps/calibration/save',{job});
  msg('Calibration saved. Your existing camera controls have not changed. The approximate camera footprint is now available on Sky Maps.');

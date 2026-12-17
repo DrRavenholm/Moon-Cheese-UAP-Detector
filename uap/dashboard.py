@@ -3246,7 +3246,8 @@ def plate_calibration_solve():
     if not is_admin():abort(403)
     check_csrf()
     from plate_solving import queue_solve
-    try:return jsonify(job=queue_solve(request.form.get('token',''),field_height=float(request.form.get('field_height','67')))),202
+    try:return jsonify(job=queue_solve(request.form.get('token',''),field_height=float(request.form.get('field_height','67')),
+        auto_retry=request.form.get('auto_retry','yes')=='yes')),202
     except (ValueError,OSError) as exc:return jsonify(error=str(exc)),400
 
 @app.route('/sky-maps/calibration/status/<jobid>')
@@ -3255,6 +3256,12 @@ def plate_calibration_status(jobid):
     from plate_solving import result
     try:return jsonify(result(jobid))
     except ValueError as exc:return jsonify(error=str(exc)),404
+
+@app.route('/sky-maps/calibration/last-result')
+def plate_calibration_last_result():
+    if not is_admin():abort(403)
+    from plate_solving import latest_result
+    return jsonify(latest_result())
 
 @app.route('/sky-maps/calibration/save',methods=['POST'])
 def plate_calibration_save():
