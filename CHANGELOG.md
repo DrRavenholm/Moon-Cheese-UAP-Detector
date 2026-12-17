@@ -1,3 +1,15 @@
+## v1.0.1.9 — Filtered Recording Cleanup and Camera Calibration Integrity (17 December 2026)
+
+- Added a separate administrator-only **all matching — every page** recording deletion preview, exact eligible/protected counts, disk estimate, one confirmation and a bounded background worker with progress retained across page refresh. Existing per-page selection and the five Storage Management tabs remain unchanged.
+- Added recording-only local date/time range filters (inclusive end minute), using the configured detector timezone; nonexistent/ambiguous daylight-saving times are rejected rather than silently shifted.
+- Protected pinned, publicly shared, Flagged, Identified, Unresolved, modified and very recent recordings from bulk cleanup. Revalidate each snapshot against the live SQLite row inside a write transaction. Original photographs, scheduled jobs, timelapse ZIPs and unrelated media are not part of the bulk delete.
+- Added optional approximation-assisted ASTAP searches from entered camera-centre bearing/elevation or explicit zenith. The original saved capture timestamp and detector location supply the initial RA/Dec hint; an unrestricted full-frame fallback remains available.
+- Added a temporary central crop retry and mathematically remapped WCS pixel origin for crop solutions. Crop-only solutions are displayed as provisional, not accepted as final calibration.
+- Replaced linear pixel-scale FOV estimation with a TAN-WCS angular footprint along the original photograph's midlines. Bearing/elevation and image-up calculations use the original image-centre pixel and WCS. Independent catalogue/photo matches are checked against potential image-Y conventions, and weak/unverified results cannot be saved as trusted calibration.
+- Added an optional **Lens Profile & Distortion Correction** section with strict OpenCV Brown–Conrady JSON import, exact image-resolution validation and a small derived original/corrected preview. Imported profiles remain unverified and are not applied to recordings, detection or sky overlays. Automatic profile download and individual star/pattern calibration remain deferred until verified.
+- Kept the existing camera pipeline, offline Sky Maps/ASTAP setup, caches and W08, themes, navigation, users, notifications, networks and existing install/repair conventions.
+- Offline source/JS/shell/worker checks do not establish full ASTAP/W08 or Raspberry Pi camera acceptance. Both east-facing and zenith test photographs must be retested on real hardware before treating these changes as verified optical performance.
+
 ## v1.0.1.8 — Plate Solving Diagnostics and Wide-Field Retry (17 December 2026)
 
 - Show meaningful ASTAP failure and star-analysis diagnostics, retained privately for seven days, instead of leaving a stale progress message.

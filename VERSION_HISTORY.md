@@ -1,3 +1,13 @@
+## v1.0.1.9 — Filtered Recording Cleanup and Camera Calibration Integrity
+**Date:** 17 December 2026
+
+- **Storage Management:** Select all eligible recordings matching the applied filters across all pages, not just page 1. Show server-measured counts and estimated space before an administrator confirms permanent deletion. A separate low-priority systemd worker deletes in small batches; counts and progress survive page refreshes. Protected, modified or very recent events are rechecked at execution. The existing page-level deletion path and all five storage tabs remain intact.
+- **Recording date/time:** Optional local start/end filters use the configured detector timezone; ambiguous/nonexistent wall-clock times at DST changes are rejected visibly. "New" continues to mean unviewed, not daytime. Search now includes event notes.
+- **Plate solving:** Optional approximate pointing hint (known centre bearing/elevation or zenith), separate full-sky fallbacks, bounded temporary central crop retry and clearer result uncertainty. Original capture and recording streams remain unchanged.
+- **Optical geometry:** Correct TAN-WCS angular span display and derive image-centre direction from the original photo's WCS pixel position (especially important for crop retries). Check catalogue-photo stars across possible image coordinate conventions; require five genuine spread full-frame cross-checks and valid local direction before accepting a saved calibration. No invented green circles or automatic acceptance of zero-match results.
+- **Lens profiles:** Optional collapsible profile section identifies sensor conservatively, validates a user-imported OpenCV Brown–Conrady geometric JSON profile and provides a derived resized preview against a matching saved photograph. No profile is automatically downloaded, trusted, or applied to evidence/sky overlays. Future measured star-based SIP and daytime calibration-pattern workflows remain separate developments.
+- **Preservation:** No changes to existing camera ownership, scheduled jobs, original photographs/MP4s, users, network services, themes, settings, astronomical caches, W08 database, Cloudflare or existing repair/update workflow. Physical Pi acceptance still required; simulations do not guarantee a successful solve.
+
 ## v1.0.1.8 — Plate Solving Diagnostics and Controlled Wide-Field Retries
 **Date:** 17 December 2026
 

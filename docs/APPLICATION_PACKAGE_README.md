@@ -1,6 +1,6 @@
-# Moon Cheese UAP Detector v1.0.1.8
+# Moon Cheese UAP Detector v1.0.1.9
 
-**Current complete installation, upgrade and repair package (v1.0.1.8).**
+**Current complete installation, upgrade and repair package (v1.0.1.9).**
 Official GitHub: https://github.com/DrRavenholm/Moon-Cheese-UAP-Detector  
 Licence: GNU General Public License v3.0 (`LICENSE`)
 
@@ -36,12 +36,12 @@ For an intentionally published public prerelease test, the same bootstrap can be
 
 ## Install, upgrade or repair from the full archive
 
-Download the official `moon-cheese-uap-detector-v1.0.0.tar.gz` and matching external `SHA256SUMS` from the v1.0.0 GitHub Release. Verify the archive checksum, then run:
+Download the official `moon-cheese-uap-detector-v1.0.1.9.tar.gz` and matching external `SHA256SUMS` from the corresponding GitHub Release **after that version has been published**. Verify the archive checksum, then run:
 
 ```bash
 sha256sum -c SHA256SUMS
-tar -xzf moon-cheese-uap-detector-v1.0.0.tar.gz
-cd moon-cheese-uap-detector-v1.0.0
+tar -xzf moon-cheese-uap-detector-v1.0.1.9.tar.gz
+cd moon-cheese-uap-detector-v1.0.1.9
 sudo bash install.sh
 ```
 
@@ -83,12 +83,12 @@ This removes the locally stored private GitHub test token; it does not change Cl
 4. Check video stage fullscreen and frame comparison for all three kinds of recording, including on a phone where supported.
 5. Check the official iPhone Home Screen icon after Add to Home Screen / Open as Web App.
 6. Check that NPM/SSL/DDNS or the existing Cloudflare Tunnel still function if previously configured.
-7. In Administration → System Health → Software updates, check for the latest stable release. After publishing v1.0.0, confirm wrong-password rejection and successful correct-password Repair on a test system. If an earlier device still has private prerelease credentials configured, disable that private channel to return to stable releases.
+7. In Administration → System Health → Software updates, check for the latest stable release. After publishing a tested stable release, confirm wrong-password rejection and successful correct-password Repair on a test system. If an earlier device still has private prerelease credentials configured, disable that private channel to return to stable releases.
 8. Review Information → About Moon Cheese and Help / Version History.
 
 ## Release and test status
 
-This package includes only the complete application, its installer, service definitions, necessary icon assets, verification manifest, licence and end-user documentation. Developer tests and test reports are kept separately and are not installed. Pi Zero 2 W, Pi 5, other SBCs and iOS Home Screen behaviour remain experimental or unverified on all target devices. The anonymous prerelease one-line install and previous GitHub upgrade/repair have passed physical Raspberry Pi tests, but the published v1.0.0 stable-channel install and correct-password repair still require separate real-hardware verification.
+This package includes only the complete application, its installer, service definitions, necessary icon assets, verification manifest, licence and end-user documentation. Developer tests and test reports are kept separately and are not installed. Pi Zero 2 W, Pi 5, other SBCs and iOS Home Screen behaviour remain experimental or unverified on all target devices. The anonymous prerelease one-line install and previous GitHub upgrade/repair have passed physical Raspberry Pi tests, but the v1.0.1.9 bulk-cleanup, calibration, profile-preview and upgrade/repair changes require separate real-hardware acceptance before declaring them hardware-tested.
 
 ## Project information
 

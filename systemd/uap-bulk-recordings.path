@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch Moon Cheese confirmed bulk recording cleanup requests
+
+[Path]
+PathExistsGlob=/var/lib/uap-detector/bulk-recording-deletion/requests/*.json
+Unit=uap-bulk-recordings.service
+
+[Install]
+WantedBy=multi-user.target

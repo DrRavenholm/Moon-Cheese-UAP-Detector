@@ -1,0 +1,16 @@
+[Unit]
+Description=Moon Cheese administrator-confirmed bulk recording cleanup (no camera access)
+
+[Service]
+Type=oneshot
+User=uapdetector
+Group=uapdetector
+WorkingDirectory=/opt/uap-detector/uap
+ExecStart=/usr/bin/python3 /opt/uap-detector/uap/bulk_recordings.py
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/uap-detector
+TimeoutStartSec=3600
+Nice=12
+IOSchedulingClass=idle

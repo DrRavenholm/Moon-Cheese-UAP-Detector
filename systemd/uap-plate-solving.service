@@ -11,4 +11,4 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/lib/uap-detector
-TimeoutStartSec=300
+TimeoutStartSec=420
